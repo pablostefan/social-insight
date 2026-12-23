@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 2026-12-23. `npm run check`: 117 testes passando.
+Atualizado em 2026-12-23. `npm run check`: 147 testes passando.
 
 ## Feito
 
@@ -129,9 +129,20 @@ Nova `/conexoes` (dois painéis por linha, uma autorização só), branch `claud
 
 Branch `claude/linkedin-page-interacoes`, só local, só Zernio simulado. `docs/pagina-e-interacoes.md`.
 
+## Níveis "Ler", fuso e tela fiel ao desenho (2026-12-23)
+
+Branch `claude/project-thread-w9ajts`: junta correções da auditoria, Page/interações e a tela nova. Só local, só Zernio simulado.
+Imagens em `_telas/conexoes-v2-*.png` (fora do git). `docs/publicacao.md`, "Níveis de acesso".
+
+## Deploy preparado (não executado)
+
+`npm run deploy`, um só, a partir desse branch. **No ar:** `af9a2474-6886-4aed-80f3-d5c2d3b4efb6`. Voltar:
+`npx wrangler rollback af9a2474-6886-4aed-80f3-d5c2d3b4efb6 --config wrangler.local.jsonc --env production`.
+Ensaio (`--dry-run`) e `npm audit` passaram.
+
 ## Próximo passo
 
-Dono aprovar o deploy das correções; depois, testes reais que faltam (perfil, agendado, arquivos, comentários).
+Dono aprovar o deploy; depois, testes reais que faltam (níveis "Ler", perfil, agendado, arquivos, comentários).
 
 ## Comandos
 

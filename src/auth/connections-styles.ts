@@ -30,7 +30,8 @@ border-top:1px solid var(--line);padding:18px 0}
 .seg{display:inline-flex;border:1px solid var(--line);justify-self:end}
 .seg label{position:relative;display:flex}
 .seg input{position:absolute;opacity:0;pointer-events:none}
-.seg span{padding:8px 16px;font-size:.9rem;cursor:pointer;text-align:center;width:100%}
+.seg span{display:flex;align-items:center;justify-content:center;padding:8px 16px;font-size:.9rem;cursor:pointer;
+text-align:center;width:100%}
 .seg input:checked+span{background:#ececec;color:#161616;font-weight:600}
 .seg input:disabled+span{cursor:default}
 .seg input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
@@ -63,5 +64,6 @@ background:var(--bg);border:1px solid var(--line);border-radius:0}
 .row small{grid-row:2}
 .seg{grid-row:3;display:flex;justify-self:stretch}
 .seg label{flex:1}
+.seg span{padding:8px 6px}
 .buttons,.fields{grid-template-columns:minmax(0,1fr)}}
 `;
