@@ -70,7 +70,7 @@ export async function handleWeb(request: Request, env: WebEnv): Promise<Response
   try {
     if (pathname === "/callback") return await zernioCallback(request, env);
     const handler = routes[`${request.method} ${pathname}`];
-    return handler ? await handler(request, env) : new Response("Nao encontrado", { status: 404 });
+    return handler ? await handler(request, env) : new Response("Não encontrado", { status: 404 });
   } catch (error) {
     return handleWebError(error, env, pathname);
   }
@@ -94,14 +94,14 @@ async function showConsent(request: Request, env: WebEnv): Promise<Response> {
   const publishes = await wantsPublishing(env);
   return page(
     "Autorizar aplicativo",
-    `<p>Permitir que <strong>${escapeHtml(details.clientName)}</strong> ${publishes ? "leia as suas métricas e publique" : "leia as suas metricas"}?</p>
+    `<p>Permitir que <strong>${escapeHtml(details.clientName)}</strong> ${publishes ? "leia as suas métricas e publique" : "leia as suas métricas"}?</p>
 ${consentText(publishes)}
-<p>${details.clientDomain ? `Publicado por <strong>${escapeHtml(details.clientDomain)}</strong>.` : "O app se registrou sozinho; o nome nao e verificado."}
-O acesso sera enviado para <strong>${escapeHtml(details.redirectHost)}</strong>.</p>
-${details.redirectIsLoopback ? "<p>E um app no seu computador. Continue so se foi voce que acabou de iniciar o login.</p>" : ""}
+<p>${details.clientDomain ? `Publicado por <strong>${escapeHtml(details.clientDomain)}</strong>.` : "O app se registrou sozinho; o nome não é verificado."}
+O acesso será enviado para <strong>${escapeHtml(details.redirectHost)}</strong>.</p>
+${details.redirectIsLoopback ? "<p>É um app no seu computador. Continue só se foi você que acabou de iniciar o login.</p>" : ""}
 <form method="post"><input type="hidden" name="handle" value="${escapeHtml(consent.handle)}">
-<button name="decision" value="approve">Permitir e entrar com Zernio</button>
-<button name="decision" value="deny">Recusar</button></form>`,
+<div class="actions"><button name="decision" value="approve">Permitir e entrar com Zernio</button>
+<button class="secondary" name="decision" value="deny">Recusar</button></div></form>`,
     consent.headers,
   );
 }
@@ -196,29 +196,50 @@ async function startWebLogin(env: Env, requested?: string): Promise<Response> {
   return redirect(await zernioAuthorizeUrl(env, login.state, await sha256(login.verifier), scope), headers);
 }
 
+/** Formulário de um botão só, sempre com o código contra CSRF. */
+const actionForm = (action: string, csrf: string, label: string, style: "" | "secondary" | "danger" = "") =>
+  `<form method="post" action="${action}">
+<input type="hidden" name="csrf" value="${csrf}">
+<div class="actions"><button${style && ` class="${style}"`}>${label}</button></div></form>`;
+
+const card = (title: string, badge: string, on: boolean, body: string) =>
+  `<section class="card"><div class="head"><h2>${title}</h2><span class="badge${on ? " on" : ""}">${badge}</span></div>
+${body}</section>`;
+
+const field = (label: string, hint: string, name: string, value: string, max: number) =>
+  `<label>${label}<small>${hint}</small><input name="${name}" value="${escapeHtml(value)}" maxlength="${max}"></label>`;
+
 function preferencesForm(prefs: Preferences, csrf: string, saved: boolean): string {
   const tone = prefs.tomDeEscrita ?? "";
-  return `<h2>Preferências</h2>
-${saved ? "<p>Preferências salvas.</p>" : ""}
+  return `<section class="card"><h2>Preferências</h2>
+${saved ? '<p class="notice" role="status">Preferências salvas.</p>' : ""}
 <form method="post" action="/conexoes/preferencias">
 <input type="hidden" name="csrf" value="${csrf}">
-<p><label>Fuso horário (IANA): <input name="fuso" value="${escapeHtml(prefs.fuso)}" maxlength="${MAX_TIMEZONE_LENGTH}"></label></p>
-<p><label>Idioma: <input name="idioma" value="${escapeHtml(prefs.idioma)}" maxlength="${MAX_LANGUAGE_LENGTH}"></label></p>
-<p><label>Tom de escrita: <input name="tom_de_escrita" value="${escapeHtml(tone)}" maxlength="${MAX_TONE_LENGTH}"></label></p>
-<button>Salvar preferências</button></form>`;
+${field("Fuso horário", "Nome IANA, como America/Sao_Paulo", "fuso", prefs.fuso, MAX_TIMEZONE_LENGTH)}
+${field("Idioma", "Como pt-BR ou en-US", "idioma", prefs.idioma, MAX_LANGUAGE_LENGTH)}
+${field("Tom de escrita", "Opcional", "tom_de_escrita", tone, MAX_TONE_LENGTH)}
+<div class="actions"><button>Salvar preferências</button></div></form></section>`;
 }
 
 function publishingSection(enabled: boolean, csrf: string): string {
   if (enabled) {
-    return `<h2>Publicação</h2><p>Ativa (<code>posts:read posts:write</code>).</p>
-<form method="post" action="/conexoes/publicacao/desativar">
-<input type="hidden" name="csrf" value="${csrf}">
-<button>Desativar publicação</button></form>`;
+    const body = `<p class="muted">O servidor pode publicar (<code>posts:read posts:write</code>).</p>
+${actionForm("/conexoes/publicacao/desativar", csrf, "Desativar publicação", "danger")}`;
+    return card("Publicação", "Ativa", true, body);
   }
-  return `<h2>Publicação</h2><p>Desativada (somente leitura).</p>
-<form method="post" action="/conexoes/publicacao/ativar">
-<input type="hidden" name="csrf" value="${csrf}">
-<button>Ativar publicação</button></form>`;
+  const body = `<p class="muted">Somente leitura.</p>
+${actionForm("/conexoes/publicacao/ativar", csrf, "Ativar publicação")}`;
+  return card("Publicação", "Desativada", false, body);
+}
+
+function connectionsPage(login: string, csrf: string, canPublish: boolean, prefs: Preferences, saved: boolean) {
+  const account = `<p class="muted">Você entrou como <strong>${escapeHtml(login)}</strong>.</p>
+${actionForm("/conexoes/zernio/desconectar", csrf, "Desconectar", "secondary")}`;
+  return (
+    card("Zernio", "Conectado", true, account) +
+    publishingSection(canPublish, csrf) +
+    preferencesForm(prefs, csrf, saved)
+  );
 }
 
 async function showConnections(request: Request, env: WebEnv): Promise<Response> {
@@ -231,16 +252,7 @@ async function showConnections(request: Request, env: WebEnv): Promise<Response>
   const prefs = await connections.getPreferences();
   const canPublish = await connections.publishingEnabled();
   const saved = new URL(request.url).searchParams.get("salvo") === "1";
-  return page(
-    "Conexoes",
-    `<p>Voce entrou como <strong>${escapeHtml(user.login)}</strong>.</p>
-<h2>Zernio</h2><p>Conectado.</p>
-<form method="post" action="/conexoes/zernio/desconectar">
-<input type="hidden" name="csrf" value="${csrf}">
-<button>Desconectar</button></form>
-${publishingSection(canPublish, csrf)}
-${preferencesForm(prefs, csrf, saved)}`,
-  );
+  return page("Conexões", connectionsPage(user.login, csrf, canPublish, prefs, saved));
 }
 
 async function verifiedPostUser(request: Request, env: WebEnv): Promise<{ user: Session; form: FormData } | null> {

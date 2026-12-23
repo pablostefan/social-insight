@@ -13,7 +13,7 @@ export async function guard(request: Request, env: Env): Promise<Response | unde
     return new Response("Servidor sem PUBLIC_URL válida", { status: 500 });
   // publicado, só o próprio endereço em https: nada por http nem por endereço alternativo
   if (publicUrl.protocol === "https:" && url.origin !== publicUrl.origin)
-    return new Response("Nao encontrado", { status: 404 });
+    return new Response("Não encontrado", { status: 404 });
   // o cabeçalho é posto pela Cloudflare; o contador é aproximado e por data center
   const ip = request.headers.get("CF-Connecting-IP");
   if (ip && LOGIN_ROUTES.includes(url.pathname) && !(await env.LOGIN_LIMIT.limit({ key: ip })).success)

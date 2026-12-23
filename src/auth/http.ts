@@ -1,16 +1,22 @@
+import { STYLES } from "./styles";
+
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** Página sem cartões próprios ganha um, para todas as telas combinarem. */
 export function page(title: string, body: string, headers = new Headers(), status = 200): Response {
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
   headers.set("X-Frame-Options", "DENY");
   if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  const content = body.startsWith("<section") ? body : `<section class="card">${body}</section>`;
   return new Response(
     `<!doctype html><html lang="pt-BR"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>${escapeHtml(title)}</title>
-<body style="font-family:system-ui;max-width:34rem;margin:3rem auto;padding:0 1rem">
-<h1>${escapeHtml(title)}</h1>${body}</body></html>`,
+<style>${STYLES}</style>
+<body><main><p class="brand">Social Insight</p>
+<h1>${escapeHtml(title)}</h1>${content}</main></body></html>`,
     { status, headers },
   );
 }
