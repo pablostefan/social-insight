@@ -225,8 +225,7 @@ describe("ferramentas de metricas", () => {
 
   it("sem Zernio conectado, diz onde conectar", async () => {
     const token = await claudeToken();
-    const { session, csrf } = await webLogin();
-    await call("/conexoes/zernio/desconectar", form({ csrf }, session));
+    await stubOf(PABLO).disconnect();
     const result = await run(token, "resumo_do_periodo", { inicio: "2026-12-14", fim: "2026-12-15" });
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain("/conexoes");

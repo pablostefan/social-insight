@@ -5,7 +5,7 @@ import { checkSize } from "../domain/media";
 import { openRemote, putFile } from "../media/transfer";
 import { ZernioError } from "../zernio/api";
 import type { UploadRequest } from "../zernio/publishing";
-import { type Context, guard, ok, zernioPublishing } from "./shared";
+import { type Context, guard, limited, ok, zernioPublishing } from "./shared";
 
 const cleanName = (name: string) => name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(-100) || "arquivo";
 
@@ -20,6 +20,11 @@ async function openUpload(context: Context, file: UploadRequest) {
 }
 
 async function importUrl(context: Context, address: string, name?: string) {
+  // o servidor abre o endereço pedido: o limite freia quem tente mandar dados para fora por ele
+  return limited(context, "importar_arquivo", () => copyRemote(context, address, name));
+}
+
+async function copyRemote(context: Context, address: string, name?: string) {
   const remote = await openRemote(address);
   const last = new URL(address).pathname.split("/").pop();
   const file = { filename: cleanName(name ?? (last || "arquivo")), contentType: remote.type, size: remote.size };

@@ -5,7 +5,6 @@ import { draftHash, MAX_POST_LENGTH } from "../domain/drafts";
 import { formatSchedule } from "../domain/schedule";
 import type { Props } from "../env";
 import { choice, confirm, type PublishingOptions } from "./approval";
-import { chatApprovalEnabled, chatDisabled } from "./chat-approval";
 import { applyChange, cancelMessage, cancelPost, proposeChange, scheduledDraft } from "./draft-change";
 import { assertSameFiles } from "./draft-media";
 import { approvalMessage } from "./draft-prepare";
@@ -110,12 +109,12 @@ function registerCancelar(server: McpServer, context: Context, props: Props, opt
       guard(async () => {
         const current = await scheduledDraft(context, rascunho);
         // só tira da fila: com a aprovação pelo chat ligada, o pedido do dono na conversa basta
-        if (sem_formulario) return chatApprovalEnabled(context) ? cancelPost(context, rascunho) : chatDisabled();
         return confirm({
           context,
           props,
           opts,
           ctx,
+          ...(sem_formulario && { direct: () => cancelPost(context, rascunho) }),
           draftId: current.id,
           hash: await draftHash(current, "cancelar"),
           choice: CANCEL,

@@ -9,7 +9,7 @@ import type { Env } from "../src/env";
 import { connect, enableComments, enableWrite, type Result, textOf } from "./client";
 import { JPEG, MP4 } from "./fake-files";
 import { publishing, URN } from "./fake-zernio-publish";
-import { PABLO, stubOf } from "./harness";
+import { call, form, PABLO, stubOf, webLogin } from "./harness";
 
 const vars = env as unknown as Env;
 const codeOf = (result: Result) => (result.structuredContent as { codigo: string }).codigo;
@@ -243,5 +243,132 @@ describe("Page: público e vários destinos", () => {
     ];
     const state = await run("estado_da_publicacao", { rascunho: id });
     expect(state.structuredContent).toMatchObject({ status: "falhou", destinos: [{}, { situacao: "failed" }] });
+  });
+});
+
+describe("achados da auditoria", () => {
+  it("mostra o motivo que o Zernio dá quando o LinkedIn recusa", async () => {
+    const { approve, prepare, run } = await chat();
+    const id = await prepare({ texto: "Falha" });
+    await approve("publicar_post", { rascunho: id });
+    publishing.legStatus = "failed";
+    const state = await run("estado_da_publicacao", { rascunho: id });
+    expect(state.structuredContent).toMatchObject({ erro: "recusado pelo LinkedIn" });
+  });
+
+  it("mostra a Page na prévia de apagar e avisa que o texto pode estar antigo", async () => {
+    const { run } = await chat();
+    publishing.publishedPage = true;
+    const asked = await run("apagar_post", { post: URN, aprovacao_no_chat: "pedir" });
+    expect(previewOf(asked)).toContain("Conta: Page Page de Teste (por ");
+    expect(previewOf(asked)).toContain("pode estar desatualizado");
+  });
+
+  it("não publica no 'perfil' quando o padrão da conta é uma Page", async () => {
+    const { run } = await chat();
+    publishing.defaultPage = true;
+    expect(textOf(await run("preparar_post", { texto: "Oi" }))).toContain("destino padrão");
+  });
+
+  it("repete um comentário incerto com a mesma chave e recusa marcação", async () => {
+    await enableComments();
+    const { approve, run } = await chat();
+    const args = { post: URN, texto: "Obrigado" };
+    publishing.failComment = 500;
+    expect(textOf((await approve("comentar", args)).done)).toContain("listar_comentarios");
+    publishing.failComment = 0;
+    await approve("comentar", args);
+    expect(new Set(publishing.commentKeys).size).toBe(1);
+    await approve("comentar", args);
+    expect(new Set(publishing.commentKeys).size).toBe(2);
+    const marked = await run("comentar", { post: URN, texto: "@[Ana](urn:li:person:1)", aprovacao_no_chat: "pedir" });
+    expect(textOf(marked)).toContain("marcar");
+  });
+
+  it("limita edições e exclusões por dia", async () => {
+    const { approve } = await chat();
+    for (let i = 0; i < 3; i++) await approve("apagar_post", { post: URN });
+    const { done } = await approve("apagar_post", { post: URN });
+    expect(textOf(done)).toContain("Limite diário");
+    expect(publishing.actions).toHaveLength(3);
+  });
+});
+
+describe("achados da revisão", () => {
+  it("devolve o motivo quando o reenvio falha no Zernio", async () => {
+    const { approve, prepare, run } = await chat();
+    const id = await prepare({ texto: "Falha" });
+    await approve("publicar_post", { rascunho: id });
+    publishing.legStatus = "failed";
+    await run("estado_da_publicacao", { rascunho: id });
+    publishing.jobStatus = "failed";
+    const { done } = await approve("tentar_de_novo", { rascunho: id });
+    expect(textOf(done)).toContain("não concluiu o reenvio");
+  });
+
+  it("mantém a chave do comentário quando a recusa vem depois de uma falha incerta", async () => {
+    await enableComments();
+    const { approve } = await chat();
+    for (const status of [500, 429, 0]) {
+      publishing.failComment = status;
+      await approve("comentar", { post: URN, texto: "Valeu" });
+    }
+    expect(new Set(publishing.commentKeys).size).toBe(1);
+  });
+});
+
+describe("programas autorizados", () => {
+  it("remove um programa e corta todos ao desconectar", async () => {
+    for (const path of ["/conexoes/programas/remover", "/conexoes/zernio/desconectar"]) {
+      const { run } = await connect(null);
+      await run("preferencias");
+      const { session, csrf } = await webLogin();
+      const html = await (await call("/conexoes", { headers: { Cookie: session } })).text();
+      expect(html).toContain("Claude Code (desde ");
+      const grants = [...html.matchAll(/name="grant" value="([^"]+)"/g)].map((m) => m[1] as string);
+      for (const grant of path.endsWith("remover") ? grants : [""]) await call(path, form({ csrf, grant }, session));
+      await expect(run("preferencias")).rejects.toThrow();
+    }
+  });
+});
+
+describe("chat em programa que declara formulário", () => {
+  const ask = { post: URN, aprovacao_no_chat: "pedir" };
+  afterEach(() => {
+    delete vars.APROVACAO_AUTO_CANCELA_MS;
+  });
+
+  it("libera o código quando o formulário se cancela sozinho", async () => {
+    const { run } = await connect({ action: "cancel" });
+    const asked = await run("apagar_post", ask);
+    expect(codeOf(asked)).toHaveLength(8);
+    await run("apagar_post", { post: URN, aprovacao_no_chat: codeOf(asked) });
+    expect(publishing.actions.map((a) => a.name)).toEqual(["delete"]);
+  });
+
+  it("não libera quando a pessoa cancela ou recusa, e diz o que fazer", async () => {
+    vars.APROVACAO_AUTO_CANCELA_MS = "50";
+    for (const action of ["cancel", "decline"] as const) {
+      const { run } = await connect({ action, afterMs: 150 });
+      const refused = await run("apagar_post", ask);
+      expect(refused.structuredContent).not.toHaveProperty("codigo");
+      expect(textOf(refused)).toContain("sem aprovacao_no_chat");
+    }
+    expect(publishing.actions).toHaveLength(0);
+  });
+
+  it("vale a mesma regra para cancelar agendamento sem formulário", async () => {
+    vars.APROVACAO_AUTO_CANCELA_MS = "50";
+    const person = await connect({ action: "decline", afterMs: 150 });
+    const scheduler = await chat();
+    const agendar_para = new Date(Date.now() + 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 16);
+    const id = await scheduler.prepare({ texto: "Depois", agendar_para });
+    await scheduler.approve("publicar_post", { rascunho: id });
+    await person.run("cancelar_agendamento", { rascunho: id, sem_formulario: true });
+    expect(publishing.deleted).toHaveLength(0);
+    const auto = await connect({ action: "cancel" });
+    delete vars.APROVACAO_AUTO_CANCELA_MS;
+    await auto.run("cancelar_agendamento", { rascunho: id, sem_formulario: true });
+    expect(publishing.deleted).toEqual(["post-1"]);
   });
 });

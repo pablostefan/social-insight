@@ -16,6 +16,7 @@ export function registerPreferences(server: McpServer, context: Context) {
       title: "Preferências",
       description:
         "Lê ou altera suas preferências no servidor (fuso horário, idioma e tom de escrita). " +
+        "O fuso ainda não muda nada: métricas saem em UTC e o agendamento é em Brasília. " +
         "Vale para Claude, Codex e Antigravity.",
       inputSchema: z.object({
         fuso: z.string().max(MAX_TIMEZONE_LENGTH).optional().describe("Fuso horário IANA, ex.: America/Sao_Paulo"),

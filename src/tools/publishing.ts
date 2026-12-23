@@ -51,7 +51,7 @@ export const CHAT_FIELD = {
     .optional()
     .describe(
       'Só quando o formulário não aparece e o servidor permite. "pedir" devolve a prévia e um código; ' +
-        "depois do sim escrito do dono à prévia, repita a chamada com o código.",
+        "depois do sim do dono à prévia (de preferência num botão), repita a chamada com o código.",
     ),
 };
 

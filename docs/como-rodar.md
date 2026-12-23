@@ -45,5 +45,5 @@ KV grátis e travar logins até o dia seguinte, sem expor dados.
 
 **Voltar atrás:** `npx wrangler rollback --config wrangler.local.jsonc --env production` (a partir do segundo deploy).
 **Tirar do ar:** `npx wrangler delete --config wrangler.local.jsonc --env production` (apaga também os tokens guardados).
-**Cortar acesso:** desconectar em `/conexoes`, ou trocar `TOKEN_KEY` e `SESSION_SECRET` com
+**Cortar acesso:** em `/conexoes`, "Remover" tira um programa e "Desconectar" tira todos e o Zernio (agendados seguem na fila do Zernio). Ou trocar `TOKEN_KEY` e `SESSION_SECRET` com
 `npx wrangler secret put <NOME> --config wrangler.local.jsonc --env production`.

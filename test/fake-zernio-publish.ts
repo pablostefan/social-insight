@@ -31,6 +31,11 @@ export const publishing = {
   lookupWarning: undefined as string | undefined,
   /** Ações depois de publicar (tentar, editar, apagar, importar). */
   actions: [] as { name: string; body: Record<string, unknown> }[],
+  /** Page padrão da conta e Page de um post já publicado. */
+  defaultPage: false,
+  publishedPage: false,
+  failComment: 0,
+  commentKeys: [] as (string | null)[],
   jobStatus: "succeeded",
   badMedia: false,
   legs: undefined as { accountId: string; status: string }[] | undefined,
@@ -39,6 +44,10 @@ export const publishing = {
   linkFiles: [] as { url: string; filename: string; size: number; mimeType: string }[],
   reset() {
     this.actions.length = 0;
+    this.defaultPage = false;
+    this.publishedPage = false;
+    this.failComment = 0;
+    this.commentKeys = [];
     this.jobStatus = "succeeded";
     this.badMedia = false;
     this.legs = undefined;
@@ -144,7 +153,10 @@ function readPost(): Response {
         status: publishing.legStatus,
         platformPostId: published ? URN : null,
         platformPostUrl: published ? POST_URL : null,
-        error: publishing.legStatus === "failed" ? "recusado pelo LinkedIn" : null,
+        error:
+          publishing.legStatus === "failed"
+            ? { message: "recusado pelo LinkedIn", category: "user_content", source: "platform" }
+            : null,
       },
     ],
   });
@@ -166,20 +178,36 @@ function lookup(url: URL): Response {
 const destinations = () =>
   Response.json({
     data: [
-      { id: "personal", name: "Conta de Teste", kind: "member" },
-      { id: "555", name: "Page de Teste", kind: "organization", urn: "urn:li:organization:555" },
+      { id: "personal", name: "Conta de Teste", kind: "member", isDefault: !publishing.defaultPage },
+      {
+        id: "555",
+        name: "Page de Teste",
+        kind: "organization",
+        urn: "urn:li:organization:555",
+        isDefault: publishing.defaultPage,
+      },
     ],
     pagination: { hasMore: false },
   });
 
-const published = () =>
+const published = (url: URL) =>
   Response.json({
     data: [
       {
         id: "post-1",
         status: "published",
         content: publishing.publishedText,
-        platforms: [{ accountId: "conta-1", platformPostId: URN, platformPostUrl: POST_URL }],
+        platforms: [
+          {
+            accountId: "conta-1",
+            platformPostId: URN,
+            platformPostUrl: POST_URL,
+            ...(publishing.publishedPage &&
+              url.searchParams.get("include") === "platformOptions" && {
+                platformOptions: { organizationUrn: "urn:li:organization:555" },
+              }),
+          },
+        ],
       },
     ],
     pagination: { hasMore: false },
@@ -209,7 +237,7 @@ function commented(body: Record<string, unknown>, keys: string[]): Response {
 }
 
 /** Rotas de depois de publicar: cada uma com o corpo exato do contrato. */
-function afterPublish(url: URL, method: string, raw: string): Response | undefined {
+function afterPublish(url: URL, method: string, raw: string, key: string | null): Response | undefined {
   const path = url.pathname;
   const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
   const call = (keys: string[], name: string, result?: unknown) => {
@@ -232,6 +260,10 @@ function afterPublish(url: URL, method: string, raw: string): Response | undefin
     const comment = { id: "c1", message: "Bom post", createdTime: "2026-12-23T00:00:00Z", from: { name: "Ana" } };
     return Response.json({ data: [comment], pagination: { hasMore: false, nextCursor: null } });
   }
+  if (method === "POST" && path.startsWith("/v2/comments")) {
+    publishing.commentKeys.push(key);
+    if (publishing.failComment) return error(publishing.failComment, "server_error");
+  }
   if (method === "POST" && path === "/v2/comments") return commented(body, ["accountId", "postId", "text"]);
   if (method === "POST" && path === "/v2/comments/c1/replies") return commented(body, ["text"]);
   if (method === "GET" && path === "/v2/metrics/posts") return grouped(url.searchParams);
@@ -246,9 +278,9 @@ function afterPublish(url: URL, method: string, raw: string): Response | undefin
 /** `undefined`: não é rota de publicação. */
 export function fakePublishing(url: URL, method: string, raw: string, request: Request): Response | undefined {
   const path = url.pathname;
-  const after = afterPublish(url, method, raw);
+  const after = afterPublish(url, method, raw, request.headers.get("Idempotency-Key"));
   if (after) return after;
-  if (method === "GET" && path === "/v2/posts") return published();
+  if (method === "GET" && path === "/v2/posts") return published(url);
   const post = /^\/v2\/posts\/(post-\d+)$/.exec(path)?.[1];
   if (post && method === "GET") return readPost();
   if (post && (method === "PATCH" || method === "DELETE")) return change(method, post, raw);

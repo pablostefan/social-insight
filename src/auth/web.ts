@@ -11,6 +11,7 @@ import { allowedUserId, type Env, type Props } from "../env";
 import { ZERNIO_COMMENT_SCOPES, ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../zernio/oauth";
 import { randomToken, sha256, sign, verify } from "./crypto";
 import { cookie, escapeHtml, page, readCookie, redirect } from "./http";
+import { listPrograms, type Program, programsSection, revokeAllPrograms } from "./programs";
 import { type Identity, revokeZernio, zernioAuthorizeUrl, zernioLogin } from "./zernio";
 
 const SESSION = "__Host-si-session";
@@ -56,6 +57,7 @@ const routes: Record<string, (request: Request, env: WebEnv) => Promise<Response
   "POST /conexoes/comentarios/ativar": enableComments,
   "POST /conexoes/publicacao/desativar": disablePublishing,
   "POST /conexoes/zernio/desconectar": disconnect,
+  "POST /conexoes/programas/remover": removeProgram,
 };
 
 function handleWebError(error: unknown, env: Env, pathname: string): Response {
@@ -83,8 +85,10 @@ export async function handleWeb(request: Request, env: WebEnv): Promise<Response
 
 const consentText = (publishes: boolean, comments: boolean) =>
   publishes
-    ? `<p>O app poderá ler métricas e publicar posts de texto. Cada publicação pede a sua aprovação num
-formulário, que depende de o app mostrá-lo de verdade: autorize só programas em que você confia.
+    ? `<p>O app poderá ler métricas e publicar, agendar, editar e apagar posts, com texto e arquivos.
+Cada ação pede a sua aprovação num formulário ou, se o servidor permitir, pelo chat quando o programa não
+mostra o formulário. Nos dois casos o servidor depende de o programa mostrar a prévia de verdade:
+autorize só programas em que você confia.
 Permissões no Zernio: <code>${comments ? ZERNIO_COMMENT_SCOPES : ZERNIO_WRITE_SCOPES}</code>.
 ${comments ? "Também poderá ler e responder comentários, com a sua aprovação." : ""}</p>`
     : `<p>O app consulta o Zernio com as permissões <code>${ZERNIO_SCOPES}</code> (ver contas conectadas e
@@ -222,7 +226,7 @@ function preferencesForm(prefs: Preferences, csrf: string, saved: boolean): stri
 ${saved ? '<p class="notice" role="status">Preferências salvas.</p>' : ""}
 <form method="post" action="/conexoes/preferencias">
 <input type="hidden" name="csrf" value="${csrf}">
-${field("Fuso horário", "Nome IANA, como America/Sao_Paulo", "fuso", prefs.fuso, MAX_TIMEZONE_LENGTH)}
+${field("Fuso horário", "Guardado, mas ainda sem efeito: métricas em UTC, agendamento em Brasília", "fuso", prefs.fuso, MAX_TIMEZONE_LENGTH)}
 ${field("Idioma", "Como pt-BR ou en-US", "idioma", prefs.idioma, MAX_LANGUAGE_LENGTH)}
 ${field("Tom de escrita", "Opcional", "tom_de_escrita", tone, MAX_TONE_LENGTH)}
 <div class="actions"><button>Salvar preferências</button></div></form></section>`;
@@ -255,15 +259,17 @@ type View = {
   canComment: boolean;
   prefs: Preferences;
   saved: boolean;
+  programs: Program[];
 };
 
-function connectionsPage({ login, csrf, canPublish, canComment, prefs, saved }: View) {
+function connectionsPage({ login, csrf, canPublish, canComment, prefs, saved, programs }: View) {
   const account = `<p class="muted">Você entrou como <strong>${escapeHtml(login)}</strong>.</p>
 ${actionForm("/conexoes/zernio/desconectar", csrf, "Desconectar", "secondary")}`;
   return (
     card("Zernio", "Conectado", true, account) +
     publishingSection(canPublish, csrf) +
     commentsSection(canComment, csrf) +
+    programsSection(programs, csrf) +
     preferencesForm(prefs, csrf, saved)
   );
 }
@@ -279,7 +285,9 @@ async function showConnections(request: Request, env: WebEnv): Promise<Response>
   const canPublish = await connections.publishingEnabled();
   const saved = new URL(request.url).searchParams.get("salvo") === "1";
   const canComment = await connections.commentsEnabled();
-  return page("Conexões", connectionsPage({ login: user.login, csrf, canPublish, canComment, prefs, saved }));
+  const programs = await listPrograms(env.OAUTH_PROVIDER, user.userId);
+  const view = { login: user.login, csrf, canPublish, canComment, prefs, saved, programs };
+  return page("Conexões", connectionsPage(view));
 }
 
 async function verifiedPostUser(request: Request, env: WebEnv): Promise<{ user: Session; form: FormData } | null> {
@@ -311,6 +319,14 @@ async function savePreferences(request: Request, env: WebEnv): Promise<Response>
     throw error;
   }
   return redirect(`${env.PUBLIC_URL}/conexoes?salvo=1`);
+}
+
+async function removeProgram(request: Request, env: WebEnv): Promise<Response> {
+  const verified = await verifiedPostUser(request, env);
+  if (!verified) return new Response("Recusado", { status: 403 });
+  // o id só vale dentro das autorizações da própria pessoa
+  await env.OAUTH_PROVIDER.revokeGrant(String(verified.form.get("grant")), verified.user.userId);
+  return redirect(`${env.PUBLIC_URL}/conexoes`);
 }
 
 async function enablePublishing(request: Request, env: WebEnv): Promise<Response> {
@@ -355,6 +371,8 @@ async function disconnect(request: Request, env: WebEnv): Promise<Response> {
   const connections = connectionsOf(env, user.userId);
   const scheduled = await scheduledWarning(connections);
   await connections.disconnect();
+  // desconectar corta também os programas: entrar de novo não pode devolver o acesso sozinho
+  await revokeAllPrograms(env.OAUTH_PROVIDER, user.userId);
   const headers = new Headers({ "Set-Cookie": cookie(SESSION, "", 0) });
   return page("Desconectado", `<p><a href="/conexoes">Entrar de novo</a></p>${scheduled}`, headers);
 }

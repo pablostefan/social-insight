@@ -1,7 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { decrypt, encrypt } from "./auth/crypto";
 import { revokeZernio, type ZernioTokens, zernioClient } from "./auth/zernio";
-import { canSend, DRAFT_TTL_MS, type Draft, isDraftExpired, MAX_PUBLISH_PER_DAY } from "./domain/drafts";
+import {
+  canSend,
+  DAILY_LIMITS,
+  DRAFT_TTL_MS,
+  type Draft,
+  isDraftExpired,
+  type LimitedAction,
+  MAX_PUBLISH_PER_DAY,
+  RESEND_WINDOW_MS,
+} from "./domain/drafts";
 import type { Media } from "./domain/media";
 import type { SavedPost } from "./domain/posts";
 import { mergePreferences, type Preferences } from "./domain/preferences";
@@ -364,6 +373,38 @@ export class Connections extends DurableObject<Env> {
     if (count >= MAX_PUBLISH_PER_DAY) return false;
     await this.ctx.storage.put(key, count + 1);
     return true;
+  }
+
+  /** Conta uma ação do dia (edição, exclusão, comentário, arquivo por link); `false` no limite. */
+  async reserveAction(action: LimitedAction, dayKey: string): Promise<boolean> {
+    const key = `action:${action}:${dayKey}`;
+    const count = (await this.ctx.storage.get<number>(key)) ?? 0;
+    if (count >= DAILY_LIMITS[action]) return false;
+    await this.ctx.storage.put(key, count + 1);
+    return true;
+  }
+
+  async releaseAction(action: LimitedAction, dayKey: string): Promise<void> {
+    const key = `action:${action}:${dayKey}`;
+    const count = (await this.ctx.storage.get<number>(key)) ?? 0;
+    if (count > 0) await this.ctx.storage.put(key, count - 1);
+  }
+
+  /**
+   * A mesma chave para o mesmo comentário até ele dar certo: se o Zernio falhar na resposta,
+   * repetir não publica outro.
+   */
+  async commentKey(hash: string): Promise<{ key: string; first: boolean }> {
+    const now = Date.now();
+    const saved = await this.ctx.storage.get<{ key: string; at: number }>(`ckey:${hash}`);
+    if (saved && now - saved.at < RESEND_WINDOW_MS) return { key: saved.key, first: false };
+    const key = crypto.randomUUID();
+    await this.ctx.storage.put(`ckey:${hash}`, { key, at: now });
+    return { key, first: true };
+  }
+
+  async forgetCommentKey(hash: string): Promise<void> {
+    await this.ctx.storage.delete(`ckey:${hash}`);
   }
 
   async releasePublish(dayKey: string): Promise<void> {

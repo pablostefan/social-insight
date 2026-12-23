@@ -52,7 +52,7 @@ export function applyMentions(text: string, mentions: ResolvedMention[]) {
   let preview = text;
   for (const { token, format, name } of mentions) {
     content = content.replaceAll(token, () => format);
-    preview = preview.replaceAll(token, () => `@${name}`);
+    preview = preview.replaceAll(token, () => `@${name.replaceAll("|", "¦")}`);
   }
   return { content, preview };
 }

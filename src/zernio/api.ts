@@ -67,11 +67,14 @@ export class ZernioApi {
     return next ? `${base} ${next}` : base;
   }
 
-  async linkedInAccount(): Promise<{ id: string; name: string }> {
+  /** Vale a primeira conta ativa; `others` diz quantas ficaram de fora. */
+  async linkedInAccount(): Promise<{ id: string; name: string; others: number }> {
     const body = await this.get<Page<Account>>("/accounts", { platform: "linkedin" });
-    const account = body.data.find((a) => a.isActive !== false && a.isEnabled !== false);
+    const active = body.data.filter((a) => a.isActive !== false && a.isEnabled !== false);
+    const [account] = active;
     if (!account) throw new ZernioError("Nenhuma conta do LinkedIn ativa no Zernio.");
-    return { id: account.id, name: account.displayName || account.username || account.id };
+    const name = account.displayName || account.username || account.id;
+    return { id: account.id, name, others: active.length - 1 };
   }
 
   async linkedInAccountId(): Promise<string> {

@@ -1,6 +1,6 @@
 # Novos recursos (etapas 1 a 8)
 
-Aprovado pelo dono em 2026-12-23. Sem push, sem deploy, sem escrita no Zernio real. Depois o dono pediu "não deixar nada de fora", sempre opcional.
+Aprovado pelo dono em 2026-12-23. **No ar desde 2026-12-23** (`ESTADO.md`); o código não está no GitHub. Depois o dono pediu "não deixar nada de fora", sempre opcional.
 Contrato: `https://zernio.com/openapi-v2.json`, lido em 2026-12-23. Tudo usa `posts:read posts:write`, já pedidos.
 
 | Etapa | Ferramenta | Zernio v2 | Aprovação |

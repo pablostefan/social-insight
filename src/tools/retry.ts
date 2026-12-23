@@ -4,6 +4,7 @@ import { z } from "zod";
 import { type Draft, draftHash, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
 import type { Props } from "../env";
 import { ZernioError } from "../zernio/api";
+import type { Job } from "../zernio/published";
 import { ZernioRejected } from "../zernio/publishing";
 import { choice, confirm, type PublishingOptions } from "./approval";
 import { approvalMessage } from "./draft-prepare";
@@ -34,15 +35,21 @@ async function retry(context: Context, id: string) {
     await context.connections.releasePublish(day);
     return fail("Este post já está sendo reenviado.");
   }
+  let job: Job;
   try {
-    await (await zernioPublishing(context)).retryPost(draft.postId);
+    // espera o Zernio começar: consultado antes, o post ainda mostraria a falha antiga
+    const api = await zernioPublishing(context);
+    job = await api.settle(await api.retryPost(draft.postId));
   } catch (error) {
     if (!(error instanceof ZernioRejected)) throw error;
     await context.connections.releasePublish(day);
     await context.connections.updateDraft(id, { status: "falhou", lastError: error.message });
     return fail(`O Zernio recusou e nada foi publicado. ${error.message}`);
   }
-  return draftStatus(next);
+  if (job.status !== "failed") return draftStatus(next);
+  const reason = job.errors?.map((e) => e.message ?? e.code).join("; ") || "sem detalhe";
+  await context.connections.updateDraft(id, { status: "falhou", lastError: reason });
+  return fail(`O Zernio não concluiu o reenvio: ${reason}. Confira no LinkedIn antes de tentar outra vez.`);
 }
 
 export function registerRetry(server: McpServer, context: Context, props: Props, opts: PublishingOptions) {

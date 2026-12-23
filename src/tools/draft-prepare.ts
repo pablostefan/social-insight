@@ -98,8 +98,21 @@ export const PROFILE = "perfil";
 
 type Account = { id: string; name: string };
 
+/** Sem destino informado o Zernio usa o padrão da conta, que pode ser uma Page. */
+async function assertProfileIsDefault(api: ZernioPublishing, account: Account) {
+  const fallback = (await api.linkedInDestinations(account.id)).find((d) => d.isDefault);
+  if (fallback?.urn?.startsWith("urn:li:organization:"))
+    throw new ZernioError(
+      `O destino padrão desta conta no Zernio é a Page ${fallback.name}, então não dá para publicar no perfil. ` +
+        "Troque o padrão no Zernio ou informe `pagina`.",
+    );
+}
+
 async function oneDestination(api: ZernioPublishing, account: Account, target: string) {
-  if (target === PROFILE) return { name: account.name };
+  if (target === PROFILE) {
+    await assertProfileIsDefault(api, account);
+    return { name: account.name };
+  }
   const page = await api.linkedInPage(account.id, target);
   return { name: `Page ${page.name} (por ${account.name})`, organizationUrn: page.urn };
 }
@@ -168,6 +181,8 @@ async function buildDraft(context: Context, input: DraftInput): Promise<{ draft:
   };
   Object.assign(draft, visibility(input, draft));
   draft.warnings.push(...mediaWarnings(draft.media), ...visibilityWarnings(draft));
+  if (account.others > 0)
+    draft.warnings.push(`Há ${account.others + 1} contas do LinkedIn ativas no Zernio; usando ${account.name}.`);
   checkOptions(draft);
   return { draft, api };
 }

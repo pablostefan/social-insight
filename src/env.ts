@@ -10,6 +10,8 @@ export interface Env {
   SESSION_SECRET: string;
   /** "sim" liga a aprovação escrita no chat (src/tools/chat-approval.ts). */
   APROVACAO_NO_CHAT?: string;
+  /** Ajusta `AUTO_CANCEL_MS` (src/tools/chat-approval.ts). */
+  APROVACAO_AUTO_CANCELA_MS?: string;
   OAUTH_KV: KVNamespace;
   /** Limite por IP nas rotas de login. */
   LOGIN_LIMIT: RateLimit;

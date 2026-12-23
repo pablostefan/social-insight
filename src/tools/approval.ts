@@ -9,10 +9,10 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Props } from "../env";
-import { confirmInChat } from "./chat-approval";
+import { ASK, autoCancelled, chatApprovalEnabled, chatDisabled, confirmInChat } from "./chat-approval";
 import { type Context, fail, ok } from "./shared";
 
-export type ElicitationState = { id: string; userId: string; hash: string; draftId?: string };
+export type ElicitationState = { id: string; userId: string; hash: string; draftId?: string; issuedAt?: number };
 export type PublishingOptions = {
   era: "legacy" | "modern";
   codec: RequestStateCodec<ElicitationState>;
@@ -65,28 +65,60 @@ type Approval = {
   run: () => Promise<CallToolResult>;
   /** Presente: a aprovação vem escrita no chat, sem formulário. */
   chat?: string;
+  /** Ação sem código, para pedidos que o dono faz direto na conversa (cancelar agendamento). */
+  direct?: () => Promise<CallToolResult>;
 };
 
-/** Primeira chamada: mostra o formulário. Segunda: confere a resposta, usa a aprovação uma vez e age. */
+/**
+ * O pedido pelo chat (`"pedir"` ou `direct`) só passa sem formulário quando o programa não o declara
+ * ou o cancela sozinho; um programa que o mostra precisa usá-lo.
+ */
 export async function confirm(approval: Approval): Promise<CallToolResult | InputRequiredResult> {
-  const { context, props, opts, draftId, hash } = approval;
-  if (approval.chat !== undefined) return confirmInChat({ ...approval, answer: approval.chat });
+  const { context, chat, direct, opts } = approval;
+  const byChat = () => confirmInChat({ ...approval, answer: chat ?? "" });
+  if (chat !== undefined && chat !== ASK) return byChat();
+  const skip = direct ?? (chat === ASK ? byChat : undefined);
+  if (skip) {
+    if (!chatApprovalEnabled(context)) return chatDisabled();
+    if (!canElicit(approval.ctx as ToolReq, opts.era)) return skip();
+  }
+  return confirmByForm(approval, skip);
+}
+
+async function showForm({ props, opts, ctx, draftId, hash, choice, message }: Approval) {
+  if (!canElicit(ctx as ToolReq, opts.era))
+    return fail("Este programa não suporta formulário de aprovação (elicitation). Ação bloqueada.");
+  const state = { id: crypto.randomUUID(), userId: props.userId, draftId, hash, issuedAt: Date.now() };
+  return askApproval(opts.codec, message(), state, choice.schema);
+}
+
+function refused(action: string, askedByChat: boolean) {
+  return ok({
+    publicado: false,
+    acao: action,
+    motivo: "não aprovado no formulário",
+    ...(askedByChat && {
+      proximoPasso:
+        "Este programa mostrou o formulário, então o chat não vale aqui. Chame sem aprovacao_no_chat " +
+        "(e sem sem_formulario) e peça ao dono para responder no formulário.",
+    }),
+  });
+}
+
+/** Primeira chamada: mostra o formulário. Segunda: confere a resposta, usa a aprovação uma vez e age. */
+async function confirmByForm(approval: Approval, skip?: () => Promise<CallToolResult>) {
+  const { context, props, draftId, hash } = approval;
   const ctx = approval.ctx as ToolReq;
   const view = inputResponse(ctx.mcpReq.inputResponses, "aprovacao");
-  if (view.kind === "missing") {
-    if (!canElicit(ctx, opts.era))
-      return fail("Este programa não suporta formulário de aprovação (elicitation). Ação bloqueada.");
-    const state = { id: crypto.randomUUID(), userId: props.userId, draftId, hash };
-    return askApproval(opts.codec, approval.message(), state, approval.choice.schema);
-  }
+  if (view.kind === "missing") return showForm(approval);
   const state = ctx.mcpReq.requestState<ElicitationState>();
   if (!state || state.userId !== props.userId || state.draftId !== draftId || state.hash !== hash)
     return fail("Aprovação inválida ou não corresponde a este pedido.");
-  const accepted = acceptedContent(ctx.mcpReq.inputResponses, "aprovacao", approval.choice.schema);
   const action = view.kind === "elicit" ? view.action : view.kind;
-  if (action !== "accept" || accepted?.decisao !== approval.choice.yes)
-    return ok({ publicado: false, acao: action, motivo: "não aprovado no formulário" });
+  const auto = skip && action === "cancel" && autoCancelled(context, Date.now() - (state.issuedAt ?? 0));
+  const accepted = acceptedContent(ctx.mcpReq.inputResponses, "aprovacao", approval.choice.schema);
+  if (!auto && (action !== "accept" || accepted?.decisao !== approval.choice.yes)) return refused(action, !!skip);
   if (!(await context.connections.consumeApproval(state.id)))
     return fail("Aprovação já utilizada. Inicie uma nova confirmação.");
-  return approval.run();
+  return auto ? skip() : approval.run();
 }

@@ -101,8 +101,14 @@ async function finish(context: Context, draft: Draft, leg: PostLeg) {
   return draftStatus(next ?? draft);
 }
 
+/** O Zernio manda `{ message, category, source }`; a mensagem pode avisar que o post talvez já saiu. */
+function reasonOf({ error }: PostLeg): string | undefined {
+  const message = typeof error === "string" ? error : (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === "string" && message ? message.slice(0, 500) : undefined;
+}
+
 async function markFailed(context: Context, draft: Draft, leg: PostLeg) {
-  const lastError = typeof leg.error === "string" ? leg.error : "O LinkedIn recusou a publicação.";
+  const lastError = reasonOf(leg) ?? "O LinkedIn recusou a publicação.";
   const next = await context.connections.updateDraft(draft.id, { status: "falhou", lastError });
   return draftStatus(next ?? draft);
 }
@@ -125,7 +131,8 @@ async function trackMany(context: Context, draft: Draft, legs: PostLeg[]) {
   const failed = legs.filter((leg) => FAILED.includes(leg.status ?? ""));
   let result = draftStatus(draft);
   if (legs.every((leg) => DONE.includes(leg.status ?? ""))) {
-    const lastError = `Falhou em ${failed.length} de ${legs.length} destinos.`;
+    const reasons = [...new Set(failed.map(reasonOf).filter(Boolean))].join("; ");
+    const lastError = `Falhou em ${failed.length} de ${legs.length} destinos.${reasons && ` ${reasons}`}`;
     const patch = failed.length ? { status: "falhou" as const, lastError } : { status: "publicado" as const };
     result = draftStatus((await context.connections.updateDraft(draft.id, patch)) ?? draft);
   }

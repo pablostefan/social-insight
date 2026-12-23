@@ -7,6 +7,8 @@ import { BASE, TIMEOUT_MS, ZernioApi, ZernioError } from "./api";
 /** O Zernio recusou antes de salvar qualquer coisa: dá para corrigir e tentar de novo. */
 export class ZernioRejected extends ZernioError {}
 
+export type Destination = { id: string; name: string; urn?: string; isDefault?: boolean };
+
 export type PostContent = PostOptions & {
   accountId: string;
   text: string;
@@ -147,22 +149,28 @@ export class ZernioPublishing extends ZernioApi {
     return mine.length ? mine : all.slice(0, 1);
   }
 
-  /** Page que a conta administra, pelo número dela. */
-  async linkedInPage(accountId: string, id: string): Promise<Page> {
+  /** Onde a conta pode publicar: o perfil e as Pages, com o destino padrão marcado. */
+  async linkedInDestinations(accountId: string): Promise<Destination[]> {
     const path = `/accounts/${encodeURIComponent(accountId)}/destinations`;
-    type Found = { id: string; name: string; urn?: string };
-    let page: Found | undefined;
+    const all: Destination[] = [];
     let cursor: string | undefined;
     // a lista é paginada; poucas voltas bastam para as Pages de uma pessoa
-    for (let turn = 0; turn < 10 && !page; turn++) {
-      const body = await this.get<{ data: Found[]; pagination?: { hasMore?: boolean; nextCursor?: string } }>(
+    for (let turn = 0; turn < 10; turn++) {
+      const body = await this.get<{ data: Destination[]; pagination?: { hasMore?: boolean; nextCursor?: string } }>(
         path,
         cursor ? { cursor } : {},
       );
-      page = body.data.find((d) => d.id === id && d.urn?.startsWith("urn:li:organization:"));
+      all.push(...body.data);
       cursor = body.pagination?.hasMore ? body.pagination.nextCursor : undefined;
       if (!cursor) break;
     }
+    return all;
+  }
+
+  /** Page que a conta administra, pelo número dela. */
+  async linkedInPage(accountId: string, id: string): Promise<Page> {
+    const found = await this.linkedInDestinations(accountId);
+    const page = found.find((d) => d.id === id && d.urn?.startsWith("urn:li:organization:"));
     if (!page?.urn) throw new ZernioError(`Sua conta não administra a Page ${id}.`);
     return { name: page.name, urn: page.urn };
   }

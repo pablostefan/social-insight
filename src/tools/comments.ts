@@ -5,10 +5,11 @@ import { approvalHash, formatApprovalMessage, MAX_COMMENT_LENGTH, validateCommen
 import { quoted } from "../domain/text";
 import type { Props } from "../env";
 import { ZernioError } from "../zernio/api";
-import type { Comment } from "../zernio/published";
+import type { Comment, NewComment } from "../zernio/published";
+import { ZernioRejected } from "../zernio/publishing";
 import { choice, confirm, type PublishingOptions } from "./approval";
 import { CHAT_FIELD } from "./publishing";
-import { type Context, guard, ok, resolvePost, zernioPublishing } from "./shared";
+import { type Context, guard, limited, ok, resolvePost, zernioPublishing } from "./shared";
 
 const COMMENT = choice("Comentar", "Não comentar", "Publicar este comentário?");
 const MAX_PAGES = 5;
@@ -71,9 +72,30 @@ function registerListar(server: McpServer, context: Context) {
 
 type Input = { post: string; texto: string; responder_a?: string };
 
+/** Guarda a chave até o comentário dar certo ou a primeira tentativa ser recusada. */
+async function send(context: Context, api: Opened["api"], comment: NewComment, hash: string) {
+  const { key, first } = await context.connections.commentKey(hash);
+  try {
+    await api.comment(comment, key);
+  } catch (error) {
+    // num reenvio a recusa não prova que a primeira tentativa não publicou
+    const refused = error instanceof ZernioRejected && first;
+    if (refused) await context.connections.forgetCommentKey(hash);
+    if (!(error instanceof ZernioError) || refused) throw error;
+    throw new ZernioError(
+      `${error.message} O comentário pode ter saído: confira listar_comentarios antes de repetir. ` +
+        "Repetir o mesmo texto em até 23 h usa a mesma chave e não duplica.",
+    );
+  }
+  await context.connections.forgetCommentKey(hash);
+}
+
 async function proposal(context: Context, { post, texto, responder_a: replyTo }: Input) {
   const opened = await open(context, post);
   const text = validateComment(texto);
+  // o formato de marcação do Zernio vale para o texto do post; em comentário não foi confirmado
+  if (/@\[|urn:li:/i.test(text))
+    throw new RangeError("Não dá para marcar em comentário: escreva só o nome, sem @[ ] nem urn.");
   const target = replyTo ? await findComment(opened, replyTo) : undefined;
   const who = quoted(target?.from?.name ?? "alguém", 80);
   const where = target
@@ -81,10 +103,12 @@ async function proposal(context: Context, { post, texto, responder_a: replyTo }:
     : `COMENTAR no post ${opened.urn}`;
   const message = () => formatApprovalMessage({ action: where, account: opened.account.name, text, warnings: [] });
   const hash = await approvalHash(opened.account.id, text, "", ["comentar", opened.urn, replyTo ?? null]);
-  const run = async () => {
-    await opened.api.comment(opened.account.id, opened.urn, text, replyTo);
-    return ok({ urn: opened.urn, situacao: replyTo ? "resposta publicada" : "comentário publicado" });
-  };
+  const comment = { accountId: opened.account.id, postId: opened.urn, text, commentId: replyTo };
+  const run = () =>
+    limited(context, "comentar", async () => {
+      await send(context, opened.api, comment, hash);
+      return ok({ urn: opened.urn, situacao: replyTo ? "resposta publicada" : "comentário publicado" });
+    });
   return { draftId: `comment:${opened.urn}:${replyTo ?? ""}`, message, hash, run };
 }
 

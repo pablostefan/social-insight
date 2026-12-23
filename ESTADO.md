@@ -115,9 +115,15 @@ Depois das etapas 1 a 8. Depois vieram público e países (Page), vários destin
 **No ar**, commit local `afb4b33`, sem push. Versão `af9a2474-6886-4aed-80f3-d5c2d3b4efb6`; a anterior é `f75a9c0c-275b-4647-8dcf-c8d6eb51ae07`.
 Post de teste na Page publicado pela aprovação no chat. Nada dos recursos novos foi testado no Zernio real.
 
+## Correções da auditoria (2026-12-23)
+
+Commit local, sem push; deploy aguardando o dono. Motivo da falha, Page e texto antigo na prévia, chave do comentário, destino padrão, aviso de várias contas, limites diários, revogar programas, textos e documentação. `npm run check`: 128 testes.
+Testes reais na Page: publicar, editar e apagar funcionaram (confirmado pelo dono).
+Programa com formulário precisa usá-lo: o chat só vale se o formulário voltar cancelado em menos de 2 s (aproximação, `docs/publicacao.md`).
+
 ## Próximo passo
 
-Testes reais de `docs/publicacao.md` (ativar a publicação e aprovar um post).
+Dono aprovar o deploy das correções; depois, testes reais que faltam (perfil, agendado, arquivos, comentários).
 
 ## Comandos
 

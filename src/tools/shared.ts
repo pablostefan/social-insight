@@ -1,9 +1,11 @@
 import type { Connections } from "../connections";
+import { DAILY_LIMITS, type LimitedAction, utcDayKey } from "../domain/drafts";
 import { dateOf, HOW_TO_GET_URN, parsePostUrn, type SavedPost } from "../domain/posts";
 import type { Env, Props } from "../env";
 import { expandShortLink } from "../linkedin/shortlink";
 import { type Metrics, ZernioApi, ZernioError } from "../zernio/api";
 import { ZernioPublished } from "../zernio/published";
+import { ZernioRejected } from "../zernio/publishing";
 
 export type Context = { env: Env; connections: DurableObjectStub<Connections> };
 
@@ -74,3 +76,16 @@ export const describePost = (post: SavedPost) => ({
 
 export const CLICKS_NOTE =
   "Cliques em link só existem em página de empresa no Zernio; em perfil pessoal, 0 é convertido para null.";
+
+/** Gasta uma vaga do limite diário e age; a vaga volta quando o Zernio recusa com certeza. */
+export async function limited<T>(context: Context, action: LimitedAction, act: () => Promise<T>) {
+  const day = utcDayKey(Date.now());
+  if (!(await context.connections.reserveAction(action, day)))
+    return fail(`Limite diário de ${DAILY_LIMITS[action]} para "${action}" atingido. Volte amanhã (UTC).`);
+  try {
+    return await act();
+  } catch (error) {
+    if (error instanceof ZernioRejected) await context.connections.releaseAction(action, day);
+    throw error;
+  }
+}

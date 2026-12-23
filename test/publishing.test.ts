@@ -255,6 +255,6 @@ describe("permissão de publicar", () => {
     };
     expect(await consent()).toContain("Se você ativar a publicação");
     await enableWrite();
-    expect(await consent()).toContain("publicar posts de texto");
+    expect(await consent()).toContain("publicar, agendar, editar e apagar");
   });
 });

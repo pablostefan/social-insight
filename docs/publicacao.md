@@ -1,12 +1,12 @@
 # Publicação de posts
 
-Perfil pessoal: texto, com imagens, PDF ou vídeo, na hora ou agendado. Contrato lido em docs.zernio.com (API v2) em 2026-12-23; **nada confirmado num post real**.
+Perfil pessoal ou Page: texto, com imagens, documento ou vídeo, na hora ou agendado. Contrato lido em docs.zernio.com (API v2) em 2026-12-23. Confirmado num post real: publicar, editar o texto e apagar um post em Page. O resto só com Zernio simulado.
 
 ## Fluxo
 
 1. `/conexoes` → **Ativar publicação** (uma vez).
 2. `preparar_post`: resolve marcações, confere no Zernio (`POST /v2/posts/validations`) e grava o rascunho (7 dias).
-3. `publicar_post`: mostra o formulário com conta, texto, primeiro comentário e avisos; só "Publicar" envia `POST /v2/posts`.
+3. `publicar_post`: mostra o formulário (ou a prévia no chat) com conta, texto, primeiro comentário e avisos; só "Publicar" envia `POST /v2/posts`.
 4. `estado_da_publicacao`: lê `GET /v2/posts/{id}` e devolve estado e link.
 
 Estados: `pendente → enviando → publicado / falhou`; `incerto` quando o envio ficou sem resposta.
@@ -29,7 +29,9 @@ Sem misturar tipos. Com mais de 10 arquivos num post, o Zernio não é consultad
 2. `preparar_post` com `midia: [{id, descricao}]`: o servidor confirma o envio, lê o arquivo, confere tipo pelo conteúdo e tamanho e guarda o hash.
 3. O formulário mostra nome, tipo, tamanho, começo do hash e, se couber, o link. Antes de enviar, o servidor lê de novo e recusa se o arquivo mudou.
 
-Quem tiver o endereço temporário pode trocar o arquivo enquanto ele valer. A conferência é feita logo antes do envio, não no momento em que o Zernio copia: **confirmar no Zernio real quando a cópia acontece**.
+Quem tiver o endereço temporário pode trocar o arquivo enquanto ele valer. A conferência é feita logo antes do envio, não no momento em que o Zernio copia. Pela documentação, o arquivo é copiado quando o post é criado ou alterado, o endereço de envio vale 1 hora e o arquivo enviado, 7 dias.
+
+`enviar_midia` com `url`: o servidor abre o endereço pedido, então um assistente enganado poderia mandar dados para fora na própria URL. Limite de 10 por dia.
 
 ## Agendar, alterar e cancelar
 
@@ -43,14 +45,20 @@ Quem tiver o endereço temporário pode trocar o arquivo enquanto ele valer. A c
 Para quando o programa não mostra o formulário. Liga só com `"aprovacaoNoChat": true` em `deploy.local.json`.
 
 1. `publicar_post` ou `alterar_agendamento` com `aprovacao_no_chat: "pedir"` devolve a prévia e um código.
-2. O dono responde "sim" por escrito; a mesma chamada é repetida com o código. Vale uma vez, por 30 minutos, só para aquele conteúdo.
-3. `cancelar_agendamento` com `sem_formulario: true` cancela direto.
+2. O assistente pergunta com o botão do programa (sem botão, o dono escreve "sim"); só então a chamada é repetida com o código. Vale uma vez, por 30 minutos, só para aquele conteúdo.
+3. `cancelar_agendamento` com `sem_formulario: true` cancela sem código.
 
-**Risco:** o servidor não vê quem devolveu o código. Ele confia no assistente, que pode errar ou ser enganado por um texto (prompt injection). O formulário é a opção mais segura.
+**Risco:** o servidor não vê quem devolveu o código. Ele confia no assistente, que pode errar ou ser enganado por um texto (prompt injection). O formulário é a opção mais segura. 
+
+**Programa com formulário precisa usá-lo.** Se ele declara formulário, `"pedir"` e `sem_formulario` mostram o formulário primeiro. O chat só é liberado se o formulário voltar cancelado em menos de 2 s, sinal de que o programa o cancelou sozinho (controle remoto). **É uma aproximação:** o protocolo responde `cancel` também quando você cancela, então um Esc muito rápido conta como automático, e um programa lento para cancelar perde o botão. O tempo é `AUTO_CANCEL_MS` em `src/tools/chat-approval.ts`.
+
+**Freios por dia (UTC):** 3 publicações ou reenvios, 5 edições, 3 exclusões, 10 comentários.
 
 ## Post em uma Page
 
-`preparar_post` com `pagina` (número da Page que a conta administra). O post não entra na lista de métricas. **Não testado:** se o Zernio aceita `organizationUrn` na v2 e se uma Page consegue marcar pessoas.
+`preparar_post` com `pagina` (número da Page que a conta administra). O post não entra na lista de métricas. Testado num post real: publicar, editar e apagar. **Não testado:** se uma Page consegue marcar pessoas.
+
+Sem destino, o Zernio usa o padrão da conta. Se o padrão for uma Page, o servidor recusa publicar no "perfil".
 
 ## Depois de publicar e opções
 
@@ -60,13 +68,13 @@ Para quando o programa não mostra o formulário. Liga só com `"aprovacaoNoChat
 - `importar_post`: traz pelo link um post feito fora do Zernio. `quando_postar`: horários e vida útil, até 92 dias.
 - Cada arquivo passa por `POST /v2/media/validations` antes da prévia.
 
-Não confirmado no Zernio real: nada desta seção. Em especial, e se a edição aceita marcações.
+Confirmado no Zernio real: editar o texto e apagar (post em Page). Logo depois de editar, o Zernio ainda devolvia o texto antigo, por isso a prévia avisa que ele pode estar desatualizado. O resto desta seção não foi confirmado.
 
 ## Público, vários destinos e comentários
 
 - `publico` e `paises_visiveis` só em Page. Os mínimos do LinkedIn (300) não dá para medir antes: vão como aviso. Ids de setor, função etc. são informados à mão (a busca exige permissão de anúncios).
 - `destinos` (até 5) publica o mesmo post no perfil e/ou em Pages. Conta como **uma** publicação no limite diário. Não entra na lista de métricas, e editar ou apagar essas cópias é direto no LinkedIn.
-- Comentários: botão **Ativar comentários** em `/conexoes` (acrescenta `messaging:read messaging:write`). Quem não ativa continua como antes. Comentários não são guardados.
+- Comentários: botão **Ativar comentários** em `/conexoes` (acrescenta `messaging:read messaging:write`). Quem não ativa continua como antes. Comentários não são guardados. Em perfil pessoal, só funcionam em posts publicados pelo Zernio. Não dá para marcar em comentário. Se o Zernio falhar na resposta, repetir o mesmo texto em até 23 h usa a mesma chave.
 
 Não confirmado no Zernio real: nada desta seção, inclusive se o plano da conta libera comentários e se o mesmo texto em vários destinos passa pela checagem de duplicado.
 

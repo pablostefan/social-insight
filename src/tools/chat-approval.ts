@@ -9,6 +9,15 @@ export const CHAT_APPROVAL_TTL_MS = 30 * 60_000;
 /** Valor de `aprovacao_no_chat` que pede a prévia e um código novo. */
 export const ASK = "pedir";
 
+/**
+ * Um formulário cancelado antes disto foi o programa, não a pessoa (há programas que o declaram e não
+ * mostram). É uma aproximação: o protocolo responde `cancel` nos dois casos.
+ */
+export const AUTO_CANCEL_MS = 2000;
+
+export const autoCancelled = (context: Context, elapsedMs: number) =>
+  elapsedMs < Number(context.env.APROVACAO_AUTO_CANCELA_MS ?? AUTO_CANCEL_MS);
+
 export const chatApprovalEnabled = (context: Context) => context.env.APROVACAO_NO_CHAT === "sim";
 
 export const chatDisabled = () => fail("Aprovação pelo chat desligada neste servidor. Use o formulário.");
@@ -33,7 +42,8 @@ async function ask({ context, draftId, hash, message }: ChatRequest) {
     codigo,
     validoAte: new Date(expiresAt).toISOString(),
     proximoPasso:
-      "Mostre a prévia exata ao dono. Só repita a chamada com aprovacao_no_chat igual ao código depois do sim escrito dele.",
+      "Mostre a prévia exata ao dono e pergunte com o botão de pergunta do programa (sem botão, peça o sim escrito). " +
+      "Só repita a chamada com aprovacao_no_chat igual ao código depois do sim dele.",
   });
 }
 

@@ -1,5 +1,7 @@
 # Plano do MCP
 
+> **Documento antigo:** descreve a primeira versão, só de leitura. O estado atual está em `ESTADO.md` e `docs/publicacao.md`.
+
 Versão para as ferramentas de código do plano aprovado em 2026-12-22
 (original: https://claude.ai/artifact/TJTNuWsvB3jVsUsCbq4HD1). Se divergirem, vale este arquivo.
 

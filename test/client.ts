@@ -3,7 +3,12 @@ import { exports } from "cloudflare:workers";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { call, claudeToken, cookiesOf, form, locationOf, ORIGIN, webLogin } from "./harness";
 
-export type Answer = { action: "accept" | "decline" | "cancel"; content?: Record<string, string> };
+export type Answer = {
+  action: "accept" | "decline" | "cancel";
+  content?: Record<string, string>;
+  /** Demora da pessoa para responder. */
+  afterMs?: number;
+};
 export type Result = { isError?: boolean; content: { text: string }[]; structuredContent?: Record<string, unknown> };
 export const APPROVE: Answer = { action: "accept", content: { decisao: "Publicar" } };
 export const forms: string[] = [];
@@ -17,7 +22,9 @@ export async function connect(answer: Answer | null = APPROVE) {
   if (answer)
     client.setRequestHandler("elicitation/create", async (request) => {
       forms.push((request.params as { message: string }).message);
-      return answer;
+      const { afterMs, ...response } = answer;
+      if (afterMs) await new Promise((done) => setTimeout(done, afterMs));
+      return response;
     });
   await client.connect(
     new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {

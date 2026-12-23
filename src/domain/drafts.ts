@@ -2,7 +2,7 @@
 import type { Media, MediaKind } from "./media";
 import { describeOptions, type PostOptions } from "./options";
 import { formatSchedule } from "./schedule";
-import { checkLength } from "./text";
+import { checkLength, quoted } from "./text";
 
 export const MAX_POST_LENGTH = 3000;
 /** Limite de um comentário no LinkedIn. */
@@ -75,10 +75,10 @@ type Approval = {
 function describeMedia(media: Media[], links: boolean): string {
   const items = media.map((m, i) => {
     const size = m.size < 1024 * 1024 ? `${Math.ceil(m.size / 1024)} KB` : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
-    const alt = m.altText ? `, descrição: ${m.altText}` : "";
+    const alt = m.altText ? `, descrição: ${quoted(m.altText, 1000)}` : "";
     const link = links ? ` ${m.url}` : "";
-    const cover = m.cover ? `, capa: ${m.cover.name}${links ? ` ${m.cover.url}` : ""}` : "";
-    return `${i + 1}) ${m.name} (${KIND_NAME[m.kind]}, ${size}, sha ${m.sha256.slice(0, 8)}${alt}${cover})${link}`;
+    const cover = m.cover ? `, capa: ${quoted(m.cover.name, 200)}${links ? ` ${m.cover.url}` : ""}` : "";
+    return `${i + 1}) ${quoted(m.name, 200)} (${KIND_NAME[m.kind]}, ${size}, sha ${m.sha256.slice(0, 8)}${alt}${cover})${link}`;
   });
   return `Arquivos: ${items.join("; ")}`;
 }
@@ -89,11 +89,11 @@ export function formatApprovalMessage(approval: Approval): string {
   const line = (value: string) => value.replace(/\r?\n/g, " ⏎ ");
   const build = (links: boolean) => {
     const parts = action ? [action] : [];
-    parts.push(`Conta: ${account}`);
+    parts.push(`Conta: ${account.replaceAll("|", "¦")}`);
     if (scheduledFor !== undefined) parts.push(`Quando: ${formatSchedule(scheduledFor)}`);
     parts.push(`Texto: ${line(text)}`);
     if (comment) parts.push(`Primeiro comentário: ${line(comment)}`);
-    if (documentTitle) parts.push(`Título do documento: ${documentTitle}`);
+    if (documentTitle) parts.push(`Título do documento: ${quoted(documentTitle, 400)}`);
     if (options) parts.push(...describeOptions(options));
     if (media?.length) parts.push(describeMedia(media, links));
     if (warnings.length) parts.push(`ATENÇÃO: ${warnings.join(" ")}`);
@@ -148,3 +148,7 @@ export function canSend(draft: Draft, now: number): boolean {
   if (draft.status === "incerto") return true;
   return draft.status === "enviando" && now - (draft.attemptAt ?? now) > STALE_SEND_MS;
 }
+
+/** Mudanças no que já está no ar, por dia (UTC): freio para um assistente enganado. */
+export const DAILY_LIMITS = { editar: 5, apagar: 3, comentar: 10, importar_arquivo: 10 } as const;
+export type LimitedAction = keyof typeof DAILY_LIMITS;
