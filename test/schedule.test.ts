@@ -38,7 +38,7 @@ describe("horário de Brasília", () => {
     const now = Date.parse("2026-12-23T12:00:00Z");
     expect(new Date(parseSchedule("2026-12-24T09:00", now)).toISOString()).toBe("2026-12-24T12:00:00.000Z");
     expect(parseSchedule("2026-12-24T09:00:00-03:00", now)).toBe(parseSchedule("2026-12-24T12:00:00Z", now));
-    expect(formatSchedule(Date.parse("2026-12-24T12:00:00Z"))).toBe("24/12/2026 às 09:00 (horário de Brasília)");
+    expect(formatSchedule(Date.parse("2026-12-24T12:00:00Z"))).toBe("24/12/2026 às 09:00 (São Paulo, GMT-3)");
     for (const bad of ["2026-12-23T09:04", "2026-12-22T09:00", "2027-02-31T09:00", "amanhã", "2028-12-24T09:00"])
       expect(() => parseSchedule(bad, now), bad).toThrow(RangeError);
   });

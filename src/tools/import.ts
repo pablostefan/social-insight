@@ -2,9 +2,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { parsePostUrn } from "../domain/posts";
-import { ZernioError } from "../zernio/api";
 import type { Job } from "../zernio/published";
-import { type Context, describePost, fail, guard, ok, zernioPublishing } from "./shared";
+import { assertCan, type Context, describePost, fail, guard, ok, zernioPublishing } from "./shared";
 
 /** O Zernio aceita `activity` aqui, mesmo que as métricas peçam share ou ugcPost. */
 function target(input: string) {
@@ -40,8 +39,7 @@ export function registerImport(server: McpServer, context: Context) {
     },
     async ({ post }) =>
       guard(async () => {
-        if (!(await context.connections.publishingEnabled()))
-          throw new ZernioError(`Importar exige a publicação ativada em ${context.env.PUBLIC_URL}/conexoes`);
+        await assertCan(context, "publicacao", "escrever", "Importar exige a publicação ativada");
         const api = await zernioPublishing(context);
         const { id } = await api.linkedInAccount();
         return save(context, await api.settle(await api.importPost(id, target(post))));

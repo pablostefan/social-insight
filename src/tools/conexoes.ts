@@ -12,10 +12,12 @@ export function registerConexoes(server: McpServer, env: Env, props: Props) {
     },
     async () => {
       const connections = env.CONNECTIONS.get(env.CONNECTIONS.idFromName(props.userId));
+      const access = await connections.access();
       const value = {
         usuario: props.login,
         zernio: (await connections.connected()) ? "conectado" : "não conectado",
-        publicacao: (await connections.publishingEnabled()) ? "ativa" : "desativada",
+        publicacao: { off: "desativada", ler: "só leitura", escrever: "ativa" }[access.publicacao],
+        comentarios: { off: "desativados", ler: "só leitura", escrever: "ativos" }[access.comentarios],
         gerenciar: `${env.PUBLIC_URL}/conexoes`,
       };
       return { ...ok(value), content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };

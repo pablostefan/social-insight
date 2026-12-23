@@ -61,7 +61,7 @@ describe("periodo", () => {
 describe("preferencias", () => {
   it("usa os valores padrao quando nada foi salvo", () => {
     expect(mergePreferences(undefined, {})).toEqual(DEFAULT_PREFERENCES);
-    expect(DEFAULT_PREFERENCES).toEqual({ fuso: "UTC", idioma: "pt-BR", tomDeEscrita: null });
+    expect(DEFAULT_PREFERENCES).toEqual({ fuso: "America/Sao_Paulo", idioma: "pt-BR", tomDeEscrita: null });
   });
 
   it("atualiza campos informados, preserva os outros e limpa o tom", () => {

@@ -33,11 +33,12 @@ function registerListar(server: McpServer, context: Context) {
         const falharam = (await context.connections.listDrafts())
           .filter((d) => d.status === "falhou")
           .map((d) => ({ rascunho: d.id, texto: d.preview, erro: d.lastError ?? null }));
+        const { fuso } = await context.connections.getPreferences();
         return ok({
           falharam,
           agendados: drafts.map((d) => ({
             rascunho: d.id,
-            quando: formatSchedule(d.scheduledFor ?? 0),
+            quando: formatSchedule(d.scheduledFor ?? 0, fuso),
             texto: d.preview,
             ...((d.scheduledFor ?? 0) <= Date.now() && {
               situacao: "A hora já passou: confira com estado_da_publicacao.",
@@ -55,7 +56,7 @@ function registerAlterar(server: McpServer, context: Context, props: Props, opts
     {
       title: "Alterar post agendado",
       description:
-        "Muda texto, comentário, arquivos ou horário (de Brasília) de um post agendado, com formulário de aprovação.",
+        "Muda texto, comentário, arquivos ou horário (no seu fuso) de um post agendado, com formulário de aprovação.",
       inputSchema: z.object({
         rascunho: DRAFT_ID,
         texto: z.string().max(MAX_POST_LENGTH).optional(),

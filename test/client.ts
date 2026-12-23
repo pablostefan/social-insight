@@ -43,7 +43,7 @@ export async function connect(answer: Answer | null = APPROVE) {
 
 export const textOf = (result: Result) => result.content[0]?.text ?? "";
 
-async function enable(choice: Record<string, string>) {
+export async function enable(choice: Record<string, string>) {
   const { session, csrf } = await webLogin();
   const start = await call("/conexoes/permissoes", form({ csrf, ...choice }, session));
   return { session: cookiesOf(await finishLogin(start, locationOf(start))), csrf };

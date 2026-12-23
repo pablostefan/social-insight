@@ -2,10 +2,11 @@ import { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudfla
 import type { Connections } from "../connections";
 import { mergePreferences, type Preferences } from "../domain/preferences";
 import { allowedUserId, type Env, type Props } from "../env";
-import { ZERNIO_COMMENT_SCOPES, ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../zernio/oauth";
+import { type Access, reduces, scopeFor, ZERNIO_SCOPES } from "../zernio/oauth";
 import { connectionsPage } from "./connections-page";
 import { randomToken, sha256, sign, verify } from "./crypto";
 import { cookie, escapeHtml, page, readCookie, redirect } from "./http";
+import { chosenAccess, consentText } from "./permissions";
 import { listPrograms, revokeAllPrograms } from "./programs";
 import { type Identity, revokeZernio, zernioAuthorizeUrl, zernioLogin } from "./zernio";
 
@@ -24,13 +25,10 @@ const csrfFor = async (env: Env, user: Session) => sha256(`csrf:${env.SESSION_SE
 
 const connectionsOf = (env: Env, userId: string) => env.CONNECTIONS.get(env.CONNECTIONS.idFromName(userId));
 
-const wantsPublishing = (env: Env) => connectionsOf(env, allowedUserId(env)).wantsPublishing();
+const wantedAccess = (env: Env) => connectionsOf(env, allowedUserId(env)).wantedAccess();
 
 /** Quem ativou a publicação ou os comentários continua com eles ao entrar de novo, por qualquer caminho. */
-async function loginScope(env: Env) {
-  if (await connectionsOf(env, allowedUserId(env)).wantsComments()) return ZERNIO_COMMENT_SCOPES;
-  return (await wantsPublishing(env)) ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
-}
+const loginScope = async (env: Env) => scopeFor(await wantedAccess(env));
 
 const lostCookie = (env: Env) =>
   `<p>O navegador não devolveu o cookie deste login, ou o login passou de 10 minutos.</p>
@@ -76,30 +74,18 @@ export async function handleWeb(request: Request, env: WebEnv): Promise<Response
   }
 }
 
-const consentText = (publishes: boolean, comments: boolean) =>
-  publishes
-    ? `<p>O app poderá ler métricas e publicar, agendar, editar e apagar posts, com texto e arquivos.
-Cada ação pede a sua aprovação num formulário ou, se o servidor permitir, pelo chat quando o programa não
-mostra o formulário. Nos dois casos o servidor depende de o programa mostrar a prévia de verdade:
-autorize só programas em que você confia.
-Permissões no Zernio: <code>${comments ? ZERNIO_COMMENT_SCOPES : ZERNIO_WRITE_SCOPES}</code>.
-${comments ? "Também poderá ler e responder comentários, com a sua aprovação." : ""}</p>`
-    : `<p>O app consulta o Zernio com as permissões <code>${ZERNIO_SCOPES}</code> (ver contas conectadas e
-métricas), sem publicar nada. Se você ativar a publicação depois, este app também poderá pedir para publicar,
-sempre com a sua aprovação.</p>`;
-
 /** Tela de consentimento nossa, por aplicativo: a protecao contra confused deputy. */
 async function showConsent(request: Request, env: WebEnv): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER;
   const authRequest = await oauth.parseAuthRequest(request);
   const details = await oauth.describeConsent(authRequest);
   const consent = await oauth.beginConsent(authRequest);
-  const publishes = await wantsPublishing(env);
-  const comments = await connectionsOf(env, allowedUserId(env)).wantsComments();
+  const access = await wantedAccess(env);
+  const publishes = access.publicacao === "escrever";
   return page(
     "Autorizar aplicativo",
     `<p>Permitir que <strong>${escapeHtml(details.clientName)}</strong> ${publishes ? "leia as suas métricas e publique" : "leia as suas métricas"}?</p>
-${consentText(publishes, comments)}
+${consentText(access)}
 <p>${details.clientDomain ? `Publicado por <strong>${escapeHtml(details.clientDomain)}</strong>.` : "O app se registrou sozinho; o nome não é verificado."}
 O acesso será enviado para <strong>${escapeHtml(details.redirectHost)}</strong>.</p>
 ${details.redirectIsLoopback ? "<p>É um app no seu computador. Continue só se foi você que acabou de iniciar o login.</p>" : ""}
@@ -208,11 +194,10 @@ async function showConnections(request: Request, env: WebEnv): Promise<Response>
   if (!user || !connections || !(await connections.connected())) return startWebLogin(env);
   const csrf = await csrfFor(env, user);
   const prefs = await connections.getPreferences();
-  const canPublish = await connections.publishingEnabled();
+  const access = await connections.access();
   const saved = new URL(request.url).searchParams.get("salvo") === "1";
-  const canComment = await connections.commentsEnabled();
   const programs = await listPrograms(env.OAUTH_PROVIDER, user.userId);
-  return connectionsPage({ login: user.login, csrf, canPublish, canComment, prefs, saved, programs });
+  return connectionsPage({ login: user.login, csrf, access, prefs, saved, programs });
 }
 
 async function verifiedPostUser(request: Request, env: WebEnv): Promise<{ user: Session; form: FormData } | null> {
@@ -254,44 +239,26 @@ async function removeProgram(request: Request, env: WebEnv): Promise<Response> {
   return redirect(`${env.PUBLIC_URL}/conexoes`);
 }
 
-const ACCESS_LEVELS = [ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES, ZERNIO_COMMENT_SCOPES];
-
-function chosenScope(form: FormData) {
-  if (form.get("comentarios") === "on") return ZERNIO_COMMENT_SCOPES;
-  return form.get("publicacao") === "on" ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
-}
-
-async function enabledScope(connections: DurableObjectStub<Connections>) {
-  if (await connections.commentsEnabled()) return ZERNIO_COMMENT_SCOPES;
-  return (await connections.publishingEnabled()) ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
-}
-
-/** O que um novo login pediria: vale mesmo quando o token já morreu. */
-async function intendedScope(connections: DurableObjectStub<Connections>) {
-  if (await connections.wantsComments()) return ZERNIO_COMMENT_SCOPES;
-  return (await connections.wantsPublishing()) ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
-}
-
 /** Uma ida só ao Zernio, com tudo o que foi escolhido. */
 async function savePermissions(request: Request, env: WebEnv): Promise<Response> {
   const verified = await verifiedPostUser(request, env);
   if (!verified) return new Response("Recusado", { status: 403 });
   const connections = connectionsOf(env, verified.user.userId);
-  const rank = (scope: string) => ACCESS_LEVELS.indexOf(scope);
-  const wanted = chosenScope(verified.form);
-  const enabled = await enabledScope(connections);
-  const intended = await intendedScope(connections);
-  if (wanted === enabled && wanted === intended) return redirect(`${env.PUBLIC_URL}/conexoes`);
-  if (rank(wanted) < Math.max(rank(enabled), rank(intended))) return reduceAccess(env, connections, wanted);
-  return startWebLogin(env, wanted);
+  const wanted = chosenAccess(verified.form);
+  const enabled = await connections.access();
+  const intended = await connections.wantedAccess();
+  const same = (other: Access) => scopeFor(wanted) === scopeFor(other);
+  if (same(enabled) && same(intended)) return redirect(`${env.PUBLIC_URL}/conexoes`);
+  if (reduces(wanted, intended)) return reduceAccess(env, connections, wanted);
+  return startWebLogin(env, scopeFor(wanted));
 }
 
 /** Reduzir revoga o acesso antes (vale mesmo se a pessoa desistir no Zernio) e pede só o que ficou. */
-async function reduceAccess(env: WebEnv, connections: DurableObjectStub<Connections>, wanted: string) {
-  const scheduled = wanted === ZERNIO_SCOPES ? await scheduledWarning(connections) : "";
+async function reduceAccess(env: WebEnv, connections: DurableObjectStub<Connections>, wanted: Access) {
+  const scheduled = wanted.publicacao === "escrever" ? "" : await scheduledWarning(connections);
   await connections.disconnect();
   // um login iniciado no mesmo milissegundo da desconexão seria tratado como anterior a ela
-  const login = await startWebLogin(env, wanted, Date.now() + 1);
+  const login = await startWebLogin(env, scopeFor(wanted), Date.now() + 1);
   const headers = new Headers(login.headers);
   const location = headers.get("Location") ?? "";
   headers.delete("Location");

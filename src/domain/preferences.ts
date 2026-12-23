@@ -7,7 +7,7 @@ export type Preferences = {
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  fuso: "UTC",
+  fuso: "America/Sao_Paulo",
   idioma: "pt-BR",
   tomDeEscrita: null,
 };
@@ -41,7 +41,11 @@ function normalizeTone(value: string | null): string | null {
 }
 
 export function mergePreferences(current: Partial<Preferences> | undefined, patch: Partial<Preferences>): Preferences {
-  const next: Preferences = { ...DEFAULT_PREFERENCES, ...current };
+  const next: Preferences = {
+    fuso: current?.fuso ?? DEFAULT_PREFERENCES.fuso,
+    idioma: current?.idioma ?? DEFAULT_PREFERENCES.idioma,
+    tomDeEscrita: current?.tomDeEscrita ?? null,
+  };
   if (patch.fuso !== undefined) {
     const fuso = patch.fuso.trim();
     if (!isValidTimeZone(fuso))

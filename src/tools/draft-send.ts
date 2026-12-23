@@ -11,7 +11,7 @@ export function draftStatus(draft: Draft) {
     rascunho: draft.id,
     status: draft.status,
     publicado: draft.status === "publicado",
-    agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor),
+    agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor, draft.timeZone),
     postUrn: draft.postUrn ?? null,
     postUrl: draft.postUrl ?? null,
     erro: draft.lastError ?? null,
@@ -57,7 +57,7 @@ async function send(context: Context, api: ZernioPublishing, { draft, first, day
     publicado: false,
     status,
     rascunho: draft.id,
-    agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor),
+    agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor, draft.timeZone),
     proximoPasso: "Consulte estado_da_publicacao.",
   });
 }

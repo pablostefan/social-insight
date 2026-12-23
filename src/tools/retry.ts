@@ -3,21 +3,19 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type Draft, draftHash, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
 import type { Props } from "../env";
-import { ZernioError } from "../zernio/api";
 import type { Job } from "../zernio/published";
 import { ZernioRejected } from "../zernio/publishing";
 import { choice, confirm, type PublishingOptions } from "./approval";
 import { approvalMessage } from "./draft-prepare";
 import { draftStatus } from "./draft-send";
 import { CHAT_FIELD } from "./publishing";
-import { type Context, fail, guard, zernioPublishing } from "./shared";
+import { assertCan, type Context, fail, guard, zernioPublishing } from "./shared";
 
 const RETRY = choice("Tentar de novo", "Não tentar", "Enviar este post outra vez?");
 const ACTION = "TENTAR DE NOVO um post que falhou (confira no LinkedIn se ele não saiu)";
 
 async function failedDraft(context: Context, id: string): Promise<Draft & { postId: string }> {
-  if (!(await context.connections.publishingEnabled()))
-    throw new ZernioError(`Publicação desativada. Ative em ${context.env.PUBLIC_URL}/conexoes`);
+  await assertCan(context, "publicacao");
   const draft = await context.connections.getDraft(id);
   if (draft?.status !== "falhou" || !draft.postId)
     throw new RangeError("Não há post com falha com este identificador. Veja listar_agendados.");

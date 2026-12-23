@@ -3,15 +3,13 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { checkSize } from "../domain/media";
 import { openRemote, putFile } from "../media/transfer";
-import { ZernioError } from "../zernio/api";
 import type { UploadRequest } from "../zernio/publishing";
-import { type Context, guard, limited, ok, zernioPublishing } from "./shared";
+import { assertCan, type Context, guard, limited, ok, zernioPublishing } from "./shared";
 
 const cleanName = (name: string) => name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(-100) || "arquivo";
 
 async function openUpload(context: Context, file: UploadRequest) {
-  if (!(await context.connections.publishingEnabled()))
-    throw new ZernioError(`Arquivos exigem a publicação ativada em ${context.env.PUBLIC_URL}/conexoes`);
+  await assertCan(context, "publicacao", "escrever", "Arquivos exigem a publicação ativada");
   checkSize(file.contentType, file.size);
   const upload = await (await zernioPublishing(context)).createUpload(file);
   const { filename: name, contentType: type, size } = file;

@@ -2,9 +2,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { checkSize } from "../domain/media";
-import { ZernioError } from "../zernio/api";
 import type { UploadLink } from "../zernio/published";
-import { type Context, guard, ok, zernioPublishing } from "./shared";
+import { assertCan, type Context, guard, ok, zernioPublishing } from "./shared";
 
 async function register(context: Context, link: UploadLink) {
   const files = [];
@@ -49,8 +48,7 @@ export function registerLinkUpload(server: McpServer, context: Context) {
     },
     async ({ link }) =>
       guard(async () => {
-        if (!(await context.connections.publishingEnabled()))
-          throw new ZernioError(`Arquivos exigem a publicação ativada em ${context.env.PUBLIC_URL}/conexoes`);
+        await assertCan(context, "publicacao", "escrever", "Arquivos exigem a publicação ativada");
         return link ? read(context, link) : open(context);
       }),
   );

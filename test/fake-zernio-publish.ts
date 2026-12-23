@@ -96,7 +96,8 @@ function refusedTiming(body: Record<string, unknown>): string | undefined {
   if (body.scheduledFor === undefined) return body.publishNow === true ? undefined : "publishNow";
   if (body.publishNow !== undefined) return "publishNow";
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(String(body.scheduledFor))) return "scheduledFor";
-  return body.timezone === "America/Sao_Paulo" ? undefined : "timezone";
+  // o contrato pede um nome IANA
+  return Intl.supportedValuesOf("timeZone").concat("UTC").includes(String(body.timezone)) ? undefined : "timezone";
 }
 
 function refusedMedia(items: Record<string, unknown>[] = []): string | undefined {

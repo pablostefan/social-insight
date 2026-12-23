@@ -29,7 +29,7 @@ import { ASK } from "./chat-approval";
 import { assertSameFiles } from "./draft-media";
 import { approvalMessage, checkWithZernio, prepareDraft } from "./draft-prepare";
 import { draftStatus, submitDraft, trackDraft } from "./draft-send";
-import { type Context, fail, guard, ok, READ_ONLY, zernioPublishing } from "./shared";
+import { assertCan, type Context, fail, guard, ok, READ_ONLY, zernioPublishing } from "./shared";
 
 const PUBLISH = choice("Publicar", "Não publicar", "Publicar este post?");
 const SCHEDULE = choice("Agendar", "Não agendar", "Agendar este post?");
@@ -147,7 +147,7 @@ function registerPreparar(server: McpServer, context: Context) {
         "Confere e salva um rascunho de post (expira em 7 dias). Não publica nada. " +
         "Para marcar, escreva @[link do perfil ou da empresa no LinkedIn]. " +
         "Arquivos: ids de enviar_midia (imagens, ou um vídeo, ou um documento PDF, Word ou PowerPoint). " +
-        "Para agendar, agendar_para em horário de Brasília (AAAA-MM-DDTHH:MM).",
+        "Para agendar, agendar_para no fuso das preferências (AAAA-MM-DDTHH:MM).",
       inputSchema: z.object({
         texto: z.string().max(MAX_POST_LENGTH),
         pagina: z
@@ -170,7 +170,7 @@ function registerPreparar(server: McpServer, context: Context) {
             previa: draft.preview,
             primeiroComentario: draft.commentPreview ?? null,
             arquivos: (draft.media ?? []).map((m) => m.name),
-            agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor),
+            agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor, draft.timeZone),
             avisos: draft.warnings,
             expiraEm: new Date(draft.expiresAt).toISOString(),
           },
@@ -181,8 +181,7 @@ function registerPreparar(server: McpServer, context: Context) {
 }
 
 async function loadPublishableDraft(context: Context, draftId: string) {
-  if (!(await context.connections.publishingEnabled()))
-    return { error: fail(`Publicação desativada. Ative em ${context.env.PUBLIC_URL}/conexoes`) };
+  await assertCan(context, "publicacao");
   const draft = await context.connections.getDraft(draftId);
   if (!draft) return { error: fail("Rascunho não encontrado ou expirado.") };
   if (draft.status === "publicado")

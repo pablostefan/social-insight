@@ -7,11 +7,10 @@ import { ZernioRejected } from "../zernio/publishing";
 import { loadMedia } from "./draft-media";
 import { checkWithZernio, type DraftInput, documentTitle, writtenContent } from "./draft-prepare";
 import { draftStatus } from "./draft-send";
-import { type Context, fail, zernioPublishing } from "./shared";
+import { assertCan, type Context, fail, zernioPublishing } from "./shared";
 
 export async function scheduledDraft(context: Context, id: string): Promise<Draft> {
-  if (!(await context.connections.publishingEnabled()))
-    throw new ZernioError(`Publicação desativada. Ative em ${context.env.PUBLIC_URL}/conexoes`);
+  await assertCan(context, "publicacao");
   const draft = await context.connections.getDraft(id);
   if (draft?.status !== "agendado" || !draft.postId || draft.scheduledFor === undefined)
     throw new RangeError("Não há post agendado com este identificador. Veja listar_agendados.");
@@ -43,6 +42,12 @@ async function newMedia(context: Context, draft: Draft, change: Change) {
   return { media, documentTitle: documentTitle(media, change.titulo_documento ?? draft.documentTitle) };
 }
 
+async function newTime(context: Context, change: Change) {
+  if (change.agendar_para === undefined) return {};
+  const { fuso: timeZone } = await context.connections.getPreferences();
+  return { scheduledFor: parseSchedule(change.agendar_para, Date.now(), timeZone), timeZone };
+}
+
 /** O rascunho como ficaria, já conferido no Zernio. Nada é alterado aqui. */
 export async function proposeChange(context: Context, draft: Draft, change: Change): Promise<Draft> {
   if (Object.values(change).every((value) => value === undefined)) throw new RangeError("Diga o que mudar.");
@@ -51,7 +56,7 @@ export async function proposeChange(context: Context, draft: Draft, change: Chan
     warnings: [],
     ...(await newText(context, draft, change)),
     ...(await newMedia(context, draft, change)),
-    ...(change.agendar_para !== undefined && { scheduledFor: parseSchedule(change.agendar_para, Date.now()) }),
+    ...(await newTime(context, change)),
   };
   checkOptions(next);
   next.warnings.push(...(next.media ?? []).flatMap((m) => m.warnings ?? []));
@@ -70,6 +75,7 @@ export const cancelMessage = (draft: Draft) =>
     comment: draft.commentPreview,
     warnings: [],
     scheduledFor: draft.scheduledFor,
+    timeZone: draft.timeZone,
     media: draft.media,
     options: draft,
   });

@@ -16,11 +16,13 @@ import type { SavedPost } from "./domain/posts";
 import { mergePreferences, type Preferences } from "./domain/preferences";
 import type { Env } from "./env";
 import {
-  asksToWrite,
-  hasCommentScopes,
-  hasWriteScopes,
+  type Access,
+  accessOf,
+  NO_ACCESS,
+  reduces,
   refreshAuthorization,
   registerClient,
+  union,
   ZERNIO_ISSUER,
   ZERNIO_SCOPES,
   zernioMetadata,
@@ -28,6 +30,7 @@ import {
 } from "./zernio/oauth";
 
 export const READS_PER_HOUR = 100;
+type StoredPreferences = Partial<Preferences> & { fusoVale?: boolean };
 type ChatApproval = { codigo: string; hash: string; expiresAt: number };
 const MAX_POSTS = 500;
 const APPROVAL_TTL_MS = 10 * 60_000;
@@ -96,18 +99,39 @@ export class Connections extends DurableObject<Env> {
     return (await this.ctx.storage.get("zernio:tokens")) !== undefined;
   }
 
+  /** O que o token atual permite. */
+  async access(): Promise<Access> {
+    return accessOf((await this.load())?.scope);
+  }
+
   async publishingEnabled(): Promise<boolean> {
-    return hasWriteScopes((await this.load())?.scope);
+    return (await this.access()).publicacao === "escrever";
   }
 
   async commentsEnabled(): Promise<boolean> {
-    return hasCommentScopes((await this.load())?.scope);
+    return (await this.access()).comentarios === "escrever";
   }
 
-  /** Como `wantsPublishing`, para um novo login voltar a pedir os comentários. */
-  async wantsComments(): Promise<boolean> {
-    if (await this.ctx.storage.get<boolean>("zernio:comments")) return true;
-    return this.commentsEnabled().catch(() => false);
+  /** O que a pessoa escolheu: um novo login pede de novo, mesmo com o token morto. */
+  async wantedAccess(): Promise<Access> {
+    const current = await this.access().catch(() => NO_ACCESS);
+    return union(await this.chosenAccess(), current);
+  }
+
+  private async chosenAccess(): Promise<Access> {
+    const saved = (await this.ctx.storage.get<Access>("zernio:access")) ?? NO_ACCESS;
+    // as duas marcas antigas continuam gravadas para a versão anterior, caso se volte a ela
+    return union(saved, {
+      publicacao: (await this.ctx.storage.get<boolean>("zernio:publishing")) ? "escrever" : "off",
+      comentarios: (await this.ctx.storage.get<boolean>("zernio:comments")) ? "escrever" : "off",
+    });
+  }
+
+  private async remember(granted: Access): Promise<void> {
+    const chosen = union(await this.chosenAccess(), granted);
+    await this.ctx.storage.put("zernio:access", chosen);
+    if (chosen.publicacao === "escrever") await this.ctx.storage.put("zernio:publishing", true);
+    if (chosen.comentarios === "escrever") await this.ctx.storage.put("zernio:comments", true);
   }
 
   /** Token de acesso valido, ou null se a pessoa precisa (re)conectar. */
@@ -119,15 +143,9 @@ export class Connections extends DurableObject<Env> {
     return this.refreshing;
   }
 
-  /** A pessoa já ativou a publicação e não desativou: um novo login precisa pedir a escrita outra vez. */
-  async wantsPublishing(): Promise<boolean> {
-    if (await this.ctx.storage.get<boolean>("zernio:publishing")) return true;
-    return this.publishingEnabled().catch(() => false);
-  }
-
   async disconnect(): Promise<void> {
     const tokens = await this.load();
-    await this.ctx.storage.delete(["zernio:tokens", "zernio:publishing", "zernio:comments"]);
+    await this.ctx.storage.delete(["zernio:tokens", "zernio:access", "zernio:publishing", "zernio:comments"]);
     await this.ctx.storage.put("zernio:disconnectedAt", Date.now());
     // os tokens já foram apagados aqui; a revogação no Zernio é uma tentativa
     if (tokens) await this.revoke(tokens);
@@ -178,18 +196,18 @@ export class Connections extends DurableObject<Env> {
       return;
     }
     await this.store(tokens);
-    if (hasWriteScopes(tokens.scope)) await this.ctx.storage.put("zernio:publishing", true);
-    if (hasCommentScopes(tokens.scope)) await this.ctx.storage.put("zernio:comments", true);
+    await this.remember(accessOf(tokens.scope));
     if (otherClient) await this.revoke(previous);
   }
 
-  /** Login começado antes de ativar (leitura) ou antes de desativar (escrita): o escopo dele já não vale. */
+  /** Login que ficou velho no caminho: anterior a uma desconexão, ou pede menos do que já foi escolhido. */
   private async outdated(tokens: ZernioTokens, hasToken: boolean): Promise<boolean> {
-    if (asksToWrite(tokens.clientScope)) {
+    const asked = accessOf(tokens.clientScope);
+    if (reduces(NO_ACCESS, asked)) {
       const disconnectedAt = await this.ctx.storage.get<number>("zernio:disconnectedAt");
-      return tokens.startedAt !== undefined && tokens.startedAt <= (disconnectedAt ?? 0);
+      if (tokens.startedAt !== undefined && tokens.startedAt <= (disconnectedAt ?? 0)) return true;
     }
-    return hasToken && (await this.ctx.storage.get<boolean>("zernio:publishing")) === true;
+    return hasToken && reduces(asked, await this.chosenAccess());
   }
 
   private async revoke(tokens: ZernioTokens): Promise<void> {
@@ -248,14 +266,20 @@ export class Connections extends DurableObject<Env> {
     return this.ctx.storage.delete(`post:${urn}`);
   }
 
+  private async storedPreferences(): Promise<StoredPreferences | undefined> {
+    const stored = await this.ctx.storage.get<StoredPreferences>("preferences");
+    // antes o fuso não valia e vinha "UTC" por padrão: não é uma escolha
+    if (stored && !stored.fusoVale && stored.fuso === "UTC") return { ...stored, fuso: undefined };
+    return stored;
+  }
+
   async getPreferences(): Promise<Preferences> {
-    return mergePreferences(await this.ctx.storage.get<Partial<Preferences>>("preferences"), {});
+    return mergePreferences(await this.storedPreferences(), {});
   }
 
   async updatePreferences(patch: Partial<Preferences>): Promise<Preferences> {
-    const current = await this.ctx.storage.get<Partial<Preferences>>("preferences");
-    const next = mergePreferences(current, patch);
-    await this.ctx.storage.put("preferences", next);
+    const next = mergePreferences(await this.storedPreferences(), patch);
+    await this.ctx.storage.put("preferences", { ...next, fusoVale: true });
     return next;
   }
 

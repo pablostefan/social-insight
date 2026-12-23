@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildAudience } from "../src/domain/audience";
 import { buildPoll, checkOptions, checkReshare } from "../src/domain/options";
 import { quoted } from "../src/domain/text";
-import { toBrasilia } from "../src/domain/timing";
+import { toZone } from "../src/domain/timing";
 import type { Env } from "../src/env";
 import { connect, enableComments, enableWrite, type Result, textOf } from "./client";
 import { JPEG, MP4 } from "./fake-files";
@@ -46,10 +46,12 @@ describe("opções do post", () => {
     expect(() => checkReshare("https://exemplo.com/posts/x")).toThrow("Para repostar");
     expect(() => checkOptions({ text: "sem link", disableLinkPreview: true })).toThrow("link");
     expect(() => checkOptions({ text: "x", reshareUrl: URN, media: [1] })).toThrow("Repost");
-    expect(toBrasilia({ dayOfWeek: 1, hour: 1, postCount: 1, metrics: {} })).toMatchObject({
-      dia: "domingo",
-      hora: 22,
-    });
+    expect(toZone({ dayOfWeek: 1, hour: 1, postCount: 1, metrics: {} }, "America/Sao_Paulo", Date.now())).toMatchObject(
+      {
+        dia: "domingo",
+        hora: 22,
+      },
+    );
   });
 
   it("manda enquete e repost ao Zernio e mostra na prévia", async () => {
@@ -324,7 +326,7 @@ describe("programas autorizados", () => {
       await run("preferencias");
       const { session, csrf } = await webLogin();
       const html = await (await call("/conexoes", { headers: { Cookie: session } })).text();
-      expect(html).toContain("Claude Code (desde ");
+      expect(html).toContain('title="Claude Code"');
       const grants = [...html.matchAll(/name="grant" value="([^"]+)"/g)].map((m) => m[1] as string);
       for (const grant of path.endsWith("remover") ? grants : [""]) await call(path, form({ csrf, grant }, session));
       await expect(run("preferencias")).rejects.toThrow();

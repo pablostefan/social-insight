@@ -32,6 +32,8 @@ export type Draft = PostOptions & {
   documentTitle?: string;
   /** Instante do agendamento; sem ele, publica na hora. */
   scheduledFor?: number;
+  /** Fuso em que o horário foi pedido e é mostrado. */
+  timeZone?: string;
   /** Dia (UTC) em que a vaga do limite diário foi reservada. */
   publishDay?: string;
   /** Uma alteração ou cancelamento em andamento; impede duas ao mesmo tempo. */
@@ -67,6 +69,7 @@ type Approval = {
   warnings: string[];
   action?: string;
   scheduledFor?: number;
+  timeZone?: string;
   media?: Media[];
   documentTitle?: string;
   options?: PostOptions;
@@ -86,11 +89,12 @@ function describeMedia(media: Media[], links: boolean): string {
 /** O formulário do Claude mostra um parágrafo só; trocamos quebras de linha por ⏎ e recusamos se não couber. */
 export function formatApprovalMessage(approval: Approval): string {
   const { account, text, comment, warnings, action, scheduledFor, media, documentTitle, options } = approval;
+  const { timeZone } = approval;
   const line = (value: string) => value.replace(/\r?\n/g, " ⏎ ");
   const build = (links: boolean) => {
     const parts = action ? [action] : [];
     parts.push(`Conta: ${account.replaceAll("|", "¦")}`);
-    if (scheduledFor !== undefined) parts.push(`Quando: ${formatSchedule(scheduledFor)}`);
+    if (scheduledFor !== undefined) parts.push(`Quando: ${formatSchedule(scheduledFor, timeZone)}`);
     parts.push(`Texto: ${line(text)}`);
     if (comment) parts.push(`Primeiro comentário: ${line(comment)}`);
     if (documentTitle) parts.push(`Título do documento: ${quoted(documentTitle, 400)}`);

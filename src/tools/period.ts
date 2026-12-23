@@ -8,6 +8,8 @@ const MAX_DAYS = 366;
 const MAX_REACH_DAYS = 31;
 const MAX_POSTS_SUMMED = 10;
 
+const UTC_NOTE = "O Zernio conta os dias das métricas em UTC, não no fuso das preferências.";
+
 const range = {
   inicio: z.string().describe("Primeiro dia, AAAA-MM-DD (UTC)"),
   fim: z.string().describe("Último dia, AAAA-MM-DD (UTC)"),
@@ -41,6 +43,7 @@ export function registerPeriod(server: McpServer, context: Context) {
           summed.push(normalizePostMetrics(firstRow(await api.postTotals(accountId, post.urn))));
         return ok({
           periodo: { inicio, fim, fuso: "UTC" },
+          observacaoDoFuso: UTC_NOTE,
           totais: firstRow(totals),
           indisponiveis: totals.unavailable,
           seguidores: {
@@ -82,6 +85,7 @@ export function registerPeriod(server: McpServer, context: Context) {
         const on = (day: string) => impressions.find((r) => r.date === day)?.metrics;
         return ok({
           fuso: "UTC",
+          observacaoDoFuso: UTC_NOTE,
           dias: days.map((day) => ({
             data: day,
             impressoes: on(day)?.impressions ?? null,

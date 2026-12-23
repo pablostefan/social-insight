@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../src/zernio/oauth";
+import { scopeFor, ZERNIO_SCOPES } from "../src/zernio/oauth";
 import { type Answer, APPROVE, connect, enableComments, enableWrite, finishLogin, forms, textOf } from "./client";
 import { COMPANY_MENTION, publishing, URN } from "./fake-zernio-publish";
 import { call, claudeToken, form, locationOf, loginAsClaude, PABLO, seen, stubOf, toolText, webLogin } from "./harness";
@@ -11,6 +11,8 @@ beforeEach(async () => {
     await state.storage.deleteAll();
   });
 });
+
+const ZERNIO_WRITE_SCOPES = scopeFor({ publicacao: "escrever", comentarios: "off" });
 
 describe("formulario de ensaio", () => {
   it("só aprova com aceitar + Publicar e nunca publica", async () => {

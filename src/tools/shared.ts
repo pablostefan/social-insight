@@ -42,6 +42,26 @@ async function accessToken({ env, connections }: Context) {
   return token;
 }
 
+const AREAS = {
+  publicacao: { name: "Publicações", off: "Publicação desativada", write: "Ler e publicar" },
+  comentarios: { name: "Comentários", off: "Comentários desativados", write: "Ler e responder" },
+};
+
+/** Recusa antes de chamar o Zernio quando o nível escolhido em /conexoes não basta. */
+export async function assertCan(
+  context: Context,
+  area: keyof typeof AREAS,
+  level: "ler" | "escrever" = "escrever",
+  offMessage = AREAS[area].off,
+) {
+  const granted = (await context.connections.access())[area];
+  if (granted === "escrever" || granted === level) return;
+  const { name, write } = AREAS[area];
+  const where = `${context.env.PUBLIC_URL}/conexoes`;
+  if (granted === "off") throw new ZernioError(`${offMessage}. Ative em ${where}`);
+  throw new ZernioError(`${name} está em "Ler": esta ação escreve e foi recusada. Mude para "${write}" em ${where}`);
+}
+
 export async function zernio(context: Context) {
   const api = new ZernioApi(await accessToken(context), () => context.connections.reserveRead());
   return { api, accountId: await api.linkedInAccountId() };

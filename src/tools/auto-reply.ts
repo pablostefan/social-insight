@@ -8,7 +8,7 @@ import { ZernioError } from "../zernio/api";
 import type { Automation, AutoReply, ZernioEngagement } from "../zernio/engagement";
 import { choice, confirm, type PublishingOptions } from "./approval";
 import { CHAT_FIELD } from "./publishing";
-import { type Context, guard, limited, ok, resolvePost, zernioPublishing } from "./shared";
+import { assertCan, type Context, guard, limited, ok, resolvePost, zernioPublishing } from "./shared";
 
 const SAVE = choice("Ligar", "Não ligar", "Ligar esta resposta automática?");
 const REMOVE = choice("Apagar", "Manter", "Apagar esta resposta automática?");
@@ -24,9 +24,8 @@ const TEXT = z.string().max(1250);
 
 type Deps = { context: Context; props: Props; opts: PublishingOptions };
 
-async function api(context: Context): Promise<ZernioEngagement> {
-  if (!(await context.connections.commentsEnabled()))
-    throw new ZernioError(`Comentários desativados. Ative em ${context.env.PUBLIC_URL}/conexoes`);
+async function api(context: Context, level: "ler" | "escrever" = "escrever"): Promise<ZernioEngagement> {
+  await assertCan(context, "comentarios", level);
   return zernioPublishing(context);
 }
 
@@ -191,7 +190,7 @@ function registerList(server: McpServer, context: Context) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async () => guard(async () => ok({ respostas: (await linkedIn(await api(context))).map(view) })),
+    async () => guard(async () => ok({ respostas: (await linkedIn(await api(context, "ler"))).map(view) })),
   );
 }
 

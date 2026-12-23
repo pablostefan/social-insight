@@ -4,12 +4,11 @@ import { z } from "zod";
 import { approvalHash, formatApprovalMessage, MAX_POST_LENGTH } from "../domain/drafts";
 import { parsePostUrn } from "../domain/posts";
 import type { Props } from "../env";
-import { ZernioError } from "../zernio/api";
 import type { Job, ZernioPost, ZernioPublished } from "../zernio/published";
 import { choice, confirm, type PublishingOptions } from "./approval";
 import { writtenContent } from "./draft-prepare";
 import { CHAT_FIELD } from "./publishing";
-import { type Context, fail, guard, limited, ok, resolvePost, zernioPublishing } from "./shared";
+import { assertCan, type Context, fail, guard, limited, ok, resolvePost, zernioPublishing } from "./shared";
 
 const EDIT = choice("Editar", "Não editar", "Trocar o texto deste post publicado?");
 const DELETE = choice("Apagar", "Manter", "Apagar este post do LinkedIn? Não dá para desfazer.");
@@ -51,8 +50,7 @@ async function found(api: ZernioPublished, account: Account, post: ZernioPost, u
 
 /** Só acha o que foi publicado pelo Zernio: é o único que ele sabe editar ou apagar. */
 async function findPublished(context: Context, input: string): Promise<Found> {
-  if (!(await context.connections.publishingEnabled()))
-    throw new ZernioError(`Publicação desativada. Ative em ${context.env.PUBLIC_URL}/conexoes`);
+  await assertCan(context, "publicacao");
   const { urn } = await resolvePost(input, await context.connections.listPosts());
   const api = await zernioPublishing(context);
   const account = await api.linkedInAccount();

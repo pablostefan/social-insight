@@ -19,7 +19,7 @@ type Deps = { context: Context; props: Props; opts: PublishingOptions };
 type Like = { post: string; pagina?: string; comentario?: string; reacao?: Reaction; desfazer?: boolean };
 
 async function likeProposal(context: Context, { post, pagina, comentario, reacao = "LIKE", desfazer }: Like) {
-  const opened = await openPost(context, post, pagina);
+  const opened = await openPost(context, post, pagina, "escrever");
   const target = comentario ? await findComment(opened, comentario) : undefined;
   const reaction = desfazer ? null : reacao;
   const what = target ? `o comentário "${quoted(target.message, 300)}" do post ${opened.urn}` : `o post ${opened.urn}`;
@@ -62,7 +62,7 @@ function registerLike(server: McpServer, { context, props, opts }: Deps) {
 }
 
 async function deleteProposal(context: Context, post: string, commentId: string, page?: string) {
-  const opened = await openPost(context, post, page);
+  const opened = await openPost(context, post, page, "escrever");
   const target = await findComment(opened, commentId);
   const who = quoted(target.from?.name ?? "alguém", 80);
   const action = `APAGAR o comentário de ${who} no post ${opened.urn}. Não dá para desfazer`;

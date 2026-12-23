@@ -1,6 +1,6 @@
 # Aprovar, publicar e agendar
 
-1. `preparar_post` (com `midia`, `titulo_documento`, `agendar_para` se for o caso). Horários de Brasília, `AAAA-MM-DDTHH:MM`, ao menos 5 minutos no futuro. Confirme a data por extenso quando ela disser "amanhã" ou "sexta".
+1. `preparar_post` (com `midia`, `titulo_documento`, `agendar_para` se for o caso). Horários no fuso das preferências, `AAAA-MM-DDTHH:MM`, ao menos 5 minutos no futuro. Confirme a data por extenso quando ela disser "amanhã" ou "sexta".
 2. `publicar_post` com o id do rascunho.
 3. `estado_da_publicacao` para confirmar.
 

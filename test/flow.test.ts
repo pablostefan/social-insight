@@ -351,7 +351,7 @@ describe("preferencias", () => {
     const token = await claudeToken();
     const initial = (await run(token, "preferencias")).structuredContent;
     expect(initial).toMatchObject({
-      preferencias: { fuso: "UTC", idioma: "pt-BR", tomDeEscrita: null },
+      preferencias: { fuso: "America/Sao_Paulo", idioma: "pt-BR", tomDeEscrita: null },
       atualizado: false,
     });
 

@@ -35,7 +35,7 @@ Quem tiver o endereço temporário pode trocar o arquivo enquanto ele valer. A c
 
 ## Agendar, alterar e cancelar
 
-- `preparar_post` com `agendar_para` (`AAAA-MM-DDTHH:MM`, horário de Brasília) e depois `publicar_post`. Mínimo de 5 minutos no futuro, conferido de novo depois da resposta.
+- `preparar_post` com `agendar_para` (`AAAA-MM-DDTHH:MM`, no fuso das preferências, padrão São Paulo) e depois `publicar_post`. Mínimo de 5 minutos no futuro, conferido de novo depois da resposta.
 - `listar_agendados`; `alterar_agendamento` (`PATCH /v2/posts/{id}`) e `cancelar_agendamento` (`DELETE`), cada um com formulário. Faltando menos de 2 minutos, recusam.
 - Alteração sem resposta: o servidor guarda o horário mais tarde e mantém as duas vagas do dia.
 - **Desativar a publicação não cancela os agendados**: eles seguem na fila do Zernio. A tela avisa.
@@ -101,3 +101,17 @@ Não confirmado no Zernio real: nada desta seção, inclusive se o plano da cont
 O formulário depende de o programa mostrá-lo de verdade: um programa mal-intencionado poderia responder por você.
 
 Reduzir um acesso em `/conexoes` revoga a autorização atual antes de pedir a menor: a documentação do Zernio não diz que autorizar de novo com menos reduz a anterior.
+
+## Níveis de acesso (`/conexoes`)
+
+Publicações e Comentários têm três níveis cada: Desligado, Ler, e Ler e publicar (ou responder).
+O Zernio separa os escopos de leitura e escrita por recurso, e comentários não dependem de posts
+(`x-oauth-scopes` em `https://zernio.com/openapi-v2.json`: `GET /comments` aceita `messaging:read`).
+
+- Publicações em "Ler" (`posts:read`): `estado_da_publicacao`. `publicar_post`, agendados, edição, exclusão,
+  importação e envio de arquivos recusam.
+- Comentários em "Ler" (`messaging:read`): `listar_comentarios` e `listar_respostas_automaticas`.
+- Reduzir um nível revoga o acesso e pede ao Zernio só o que ficou.
+- Fuso das preferências (padrão São Paulo): vale no agendamento e nas datas. Os dias das métricas são UTC.
+
+Os níveis "Ler" nunca foram testados no Zernio real.

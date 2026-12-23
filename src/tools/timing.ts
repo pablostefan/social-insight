@@ -1,7 +1,8 @@
 /** `quando_postar`: melhor horário e quanto tempo um post continua rendendo. Só leitura. */
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { type AgeRow, type SlotRow, sampleWarning, toBrasilia } from "../domain/timing";
+import { type AgeRow, type SlotRow, sampleWarning, toZone } from "../domain/timing";
+import { zoneLabel } from "../domain/zones";
 import { type Context, guard, ok, READ_ONLY, zernio } from "./shared";
 
 const DAY_MS = 86_400_000;
@@ -16,14 +17,17 @@ async function timing(context: Context, days: number) {
   const range = { accountId, fromDate: isoDay(now - (days - 1) * DAY_MS), toDate: isoDay(now) };
   const slots = await api.grouped<SlotRow>("dayOfWeek,hour", range);
   const ages = await api.grouped<AgeRow>("postAge", range);
+  const { fuso } = await context.connections.getPreferences();
   const posts = slots.reduce((total, row) => total + row.postCount, 0);
   return ok({
     periodo: { de: range.fromDate, ate: range.toDate },
     posts,
     aviso: sampleWarning(posts),
-    horarios: slots.map(toBrasilia),
+    horarios: slots.map((row) => toZone(row, fuso, now)),
     vidaUtil: ages.map((a) => ({ idade: a.postAge, posts: a.postCount, metricas: a.metrics })),
-    observacao: "Horários em Brasília. vidaUtil: parte do engajamento final alcançada em cada idade do post.",
+    observacao:
+      `Horários em ${zoneLabel(fuso, now)}; o período é contado em dias UTC pelo Zernio. ` +
+      "vidaUtil: parte do engajamento final alcançada em cada idade do post.",
   });
 }
 

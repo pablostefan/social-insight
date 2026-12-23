@@ -14,6 +14,7 @@ export type PostContent = PostOptions & {
   media?: Media[];
   documentTitle?: string;
   scheduledFor?: number;
+  timeZone?: string;
   organizationUrn?: string;
 };
 export type UploadRequest = { filename: string; contentType: string; size: number };
@@ -63,10 +64,10 @@ function contentBody(content: PostContent) {
   return { content: text, platforms };
 }
 
-const timing = ({ scheduledFor }: PostContent) =>
+const timing = ({ scheduledFor, timeZone }: PostContent) =>
   scheduledFor === undefined
     ? { publishNow: true }
-    : { scheduledFor: new Date(scheduledFor).toISOString(), timezone: SCHEDULE_TIMEZONE };
+    : { scheduledFor: new Date(scheduledFor).toISOString(), timezone: timeZone ?? SCHEDULE_TIMEZONE };
 
 const postBody = (content: PostContent) => ({
   ...contentBody(content),

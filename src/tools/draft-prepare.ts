@@ -8,7 +8,7 @@ import { parseSchedule } from "../domain/schedule";
 import { ZernioError } from "../zernio/api";
 import type { ZernioPublishing } from "../zernio/publishing";
 import { loadMedia, type MediaInput } from "./draft-media";
-import { type Context, findPostUrn, zernioPublishing } from "./shared";
+import { assertCan, type Context, findPostUrn, zernioPublishing } from "./shared";
 
 export type DraftInput = {
   texto: string;
@@ -85,8 +85,7 @@ export function documentTitle(media: Media[] = [], title?: string): string | und
 
 async function attachments(context: Context, api: ZernioPublishing, input: DraftInput) {
   if (!input.midia?.length) return {};
-  if (!(await context.connections.publishingEnabled()))
-    throw new ZernioError(`Arquivos exigem a publicação ativada em ${context.env.PUBLIC_URL}/conexoes`);
+  await assertCan(context, "publicacao", "escrever", "Arquivos exigem a publicação ativada");
   const media = await loadMedia(context, api, input.midia);
   return { media, documentTitle: documentTitle(media, input.titulo_documento) };
 }
@@ -160,7 +159,8 @@ async function postOptions(input: DraftInput): Promise<PostOptions> {
 
 async function buildDraft(context: Context, input: DraftInput): Promise<{ draft: Draft; api: ZernioPublishing }> {
   const now = Date.now();
-  const scheduledFor = input.agendar_para ? parseSchedule(input.agendar_para, now) : undefined;
+  const { fuso: timeZone } = await context.connections.getPreferences();
+  const scheduledFor = input.agendar_para ? parseSchedule(input.agendar_para, now, timeZone) : undefined;
   const api = await zernioPublishing(context);
   const account = await api.linkedInAccount();
   const content = await writtenContent(api, account.id, input.texto, input.primeiro_comentario);
@@ -170,6 +170,7 @@ async function buildDraft(context: Context, input: DraftInput): Promise<{ draft:
     ...(await attachments(context, api, input)),
     ...(await postOptions(input)),
     scheduledFor,
+    timeZone,
     accountId: account.id,
     ...(await destination(api, account, input)),
     idempotencyKey: crypto.randomUUID(),
@@ -195,6 +196,7 @@ export const approvalMessage = (draft: Draft, action?: string) =>
     comment: draft.commentPreview,
     warnings: draft.warnings,
     scheduledFor: draft.scheduledFor,
+    timeZone: draft.timeZone,
     media: draft.media,
     documentTitle: draft.documentTitle,
     options: draft,
