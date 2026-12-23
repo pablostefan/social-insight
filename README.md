@@ -7,7 +7,9 @@ MCP (Model Context Protocol) é o padrão que deixa programas como Claude, Codex
 ## O que faz
 
 - **Métricas:** resumo de um período, série diária, seguidores e desempenho de posts. Os números são lidos na hora; o servidor não guarda métricas.
-- **Publicação (opcional):** post de texto, com marcações e primeiro comentário. Só funciona depois que você ativa, e cada post pede a sua aprovação num formulário.
+- **Publicação (opcional):** texto, com marcações e primeiro comentário, mais imagens, um PDF ou um vídeo. Só funciona depois que você ativa, e cada post pede a sua aprovação num formulário.
+- **Agendamento:** publica no horário de Brasília que você marcar; alterar e cancelar também pedem aprovação.
+- **Plugin:** instala o servidor e duas skills no Claude Code, no Codex ou no Antigravity ([como](plugin/README.md)).
 
 ## O que já foi testado
 
@@ -16,7 +18,8 @@ MCP (Model Context Protocol) é o padrão que deixa programas como Claude, Codex
 | Métricas | testadas com dados reais no Claude Code e no Codex |
 | Publicação | só com um Zernio simulado: **nunca publicou um post de verdade** |
 | Antigravity | não testado |
-| Plugin (`plugin/`) | protótipo, instalação não testada |
+| Agendamento, imagens, PDF e vídeo | só com um Zernio simulado; vídeo grande pode estourar o limite de processamento do plano grátis |
+| Plugin | instala no Claude Code e no Codex (configuração de teste); não usado numa conversa |
 
 O Zernio pode cobrar pelo uso; confira os preços e os termos dele antes. O servidor aceita **uma pessoa só**: cada um publica o seu.
 

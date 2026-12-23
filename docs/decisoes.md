@@ -54,3 +54,10 @@ O dono pediu. O `lnkd.in` responde 301 e o endereço do post já traz `share-<id
 - **Tokens:** renovar nunca revoga (no Zernio, revogar um refresh token antigo derruba a autorização inteira). Só revoga o anterior quando o login novo é de outro registro (outros escopos).
 - **Login:** quem ativou a publicação pede escrita em todo login, até desativar ou desconectar.
 - **Caracteres reservados:** avisamos no formulário em vez de barrar, para não travar parênteses e `_`; falta testar num post real.
+
+## 2026-12-23 — Agendamento, arquivos e plugin (Claude Code)
+
+- **Um rascunho, um formulário por ação:** agendar usa `publicar_post`; alterar e cancelar têm ferramentas próprias. A aprovação inclui horário e o hash de cada arquivo.
+- **Arquivos pelo envio temporário do Zernio:** o Worker não guarda o arquivo; lê em pedaços para calcular o hash. Limites menores que os do LinkedIn por causa dessa leitura.
+- **Plugin gerado, não versionado:** o endereço do servidor é de cada pessoa, então `npm run plugin` monta o pacote em `dist/`.
+- **Enquete e repost:** ficaram para depois.

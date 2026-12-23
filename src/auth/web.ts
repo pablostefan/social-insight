@@ -294,7 +294,9 @@ async function enablePublishing(request: Request, env: WebEnv): Promise<Response
 
 /** Revogar a permissão não tira nada da fila do Zernio: quem tem agendamento precisa saber. */
 async function scheduledWarning(connections: DurableObjectStub<Connections>): Promise<string> {
-  const count = (await connections.listDrafts()).filter((draft) => draft.status === "agendado").length;
+  const count = (await connections.listDrafts()).filter(
+    (draft) => draft.status === "agendado" && (draft.scheduledFor ?? 0) > Date.now(),
+  ).length;
   if (!count) return "";
   return `<p><strong>Atenção:</strong> ${count} post(s) agendado(s) continuam na fila do Zernio e vão sair.
 Para cancelar, apague no painel do Zernio ou reative a publicação e peça o cancelamento.</p>`;

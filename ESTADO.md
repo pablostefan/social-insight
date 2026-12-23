@@ -87,6 +87,13 @@ Decisões adiadas pelo dono em 2026-12-23 para definir com o tempo:
 Publicação no ar. Voltar atrás: `npx wrangler rollback --config wrangler.local.jsonc --env production`.
 Conferido sem login: `/mcp` responde 401 e `/conexoes` pede ao Zernio só leitura.
 
+## Agendamento, arquivos, plugin e visual (2026-12-23 — Claude Code)
+
+- Páginas do servidor com visual próprio e acentos (commit separado, ainda não publicado).
+- Ferramentas novas: `enviar_midia`, `listar_agendados`, `alterar_agendamento`, `cancelar_agendamento`; `preparar_post` aceita arquivos e horário (17 ferramentas).
+- Plugin montado por `npm run plugin`, com as skills `revisao-semanal` e `escrever-post`.
+- `npm run check`: 94 testes. Só com Zernio simulado; sem deploy e sem push.
+
 ## Próximo passo
 
 Testes reais de `docs/publicacao.md` (ativar a publicação e aprovar um post).

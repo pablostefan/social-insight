@@ -1,5 +1,5 @@
 /** Alterar e cancelar um post que já está na fila do Zernio. */
-import { type Draft, formatApprovalMessage, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
+import { DRAFT_TTL_MS, type Draft, formatApprovalMessage, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
 import { CHANGE_LOCK_MS, parseSchedule } from "../domain/schedule";
 import { ZernioError } from "../zernio/api";
 import { ZernioRejected } from "../zernio/publishing";
@@ -52,6 +52,7 @@ export async function proposeChange(context: Context, draft: Draft, change: Chan
     ...(await newMedia(context, draft, change)),
     ...(change.agendar_para !== undefined && { scheduledFor: parseSchedule(change.agendar_para, Date.now()) }),
   };
+  next.expiresAt = (next.scheduledFor ?? Date.now()) + DRAFT_TTL_MS;
   // arquivos que não mudam já foram conferidos, e o endereço do envio pode ter expirado
   const check = change.midia ? next : { ...next, media: undefined };
   next.warnings.push(...(await checkWithZernio(await zernioPublishing(context), check)));
@@ -69,8 +70,28 @@ export const cancelMessage = (draft: Draft) =>
     media: draft.media,
   });
 
+/** Só uma mudança por vez em cada agendado: cancelar duas vezes devolveria a vaga de outro post. */
+async function exclusively<T>(context: Context, id: string, run: (draft: Draft) => Promise<T>) {
+  const claimed = await context.connections.claimChange(id);
+  if (!claimed) return fail("Já há uma alteração ou um cancelamento em andamento neste post. Confira o estado.");
+  try {
+    return await run(claimed);
+  } finally {
+    await context.connections.updateDraft(id, { changingAt: undefined });
+  }
+}
+
+/** Sem resposta, não se sabe qual horário vale: fica o mais tarde e as duas vagas continuam reservadas. */
+async function keepBoth(context: Context, current: Draft, next: Draft, publishDay: string) {
+  const scheduledFor = Math.max(current.scheduledFor ?? 0, next.scheduledFor ?? 0);
+  const lastError = "Não sei se a alteração foi aplicada: repita a alteração ou cancele o agendamento.";
+  const patch = { scheduledFor, expiresAt: scheduledFor + DRAFT_TTL_MS, publishDay, lastError };
+  await context.connections.updateDraft(current.id, patch);
+  return lastError;
+}
+
 /** Mudar de dia troca a vaga do limite diário: reserva a nova antes de soltar a antiga. */
-export async function applyChange(context: Context, current: Draft, next: Draft, replaceMedia: boolean) {
+async function patchPost(context: Context, current: Draft, next: Draft, replaceMedia: boolean) {
   const day = utcDayKey(next.scheduledFor ?? Date.now());
   const moved = day !== current.publishDay;
   if (moved && !(await context.connections.reservePublish(day)))
@@ -78,19 +99,20 @@ export async function applyChange(context: Context, current: Draft, next: Draft,
   try {
     await (await zernioPublishing(context)).updatePost(current.postId ?? "", next, replaceMedia);
   } catch (error) {
-    if (moved) await context.connections.releasePublish(day);
     if (!(error instanceof ZernioError)) throw error;
-    if (error instanceof ZernioRejected) return fail(`O Zernio recusou e nada mudou. ${error.message}`);
-    const lastError = "Não sei se a alteração foi aplicada: repita a alteração ou cancele o agendamento.";
-    await context.connections.updateDraft(current.id, { lastError });
-    return fail(`${error.message} ${lastError}`);
+    if (!(error instanceof ZernioRejected))
+      return fail(`${error.message} ${await keepBoth(context, current, next, day)}`);
+    if (moved) await context.connections.releasePublish(day);
+    return fail(`O Zernio recusou e nada mudou. ${error.message}`);
   }
   if (moved && current.publishDay) await context.connections.releasePublish(current.publishDay);
-  const saved = await context.connections.updateDraft(current.id, { ...next, publishDay: day, lastError: undefined });
-  return draftStatus(saved ?? next);
+  // o estado não vem do rascunho proposto: uma consulta no meio pode tê-lo mudado
+  const { status: _status, changingAt: _changingAt, ...content } = next;
+  const patch = { ...content, publishDay: day, lastError: undefined };
+  return draftStatus((await context.connections.updateDraft(current.id, patch)) ?? next);
 }
 
-export async function cancelPost(context: Context, draft: Draft) {
+async function deletePost(context: Context, draft: Draft) {
   try {
     await (await zernioPublishing(context)).deletePost(draft.postId ?? "");
   } catch (error) {
@@ -103,3 +125,9 @@ export async function cancelPost(context: Context, draft: Draft) {
   const next = await context.connections.updateDraft(draft.id, { status: "cancelado", lastError: undefined });
   return draftStatus(next ?? draft);
 }
+
+export const applyChange = (context: Context, id: string, next: Draft, replaceMedia: boolean) =>
+  exclusively(context, id, (current) => patchPost(context, current, next, replaceMedia));
+
+export const cancelPost = (context: Context, id: string) =>
+  exclusively(context, id, (current) => deletePost(context, current));

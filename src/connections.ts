@@ -20,9 +20,15 @@ import {
 export const READS_PER_HOUR = 100;
 const MAX_POSTS = 500;
 const APPROVAL_TTL_MS = 10 * 60_000;
+/** Uma mudança "em andamento" há mais que isto foi interrompida. */
+const STALE_CHANGE_MS = 60_000;
 
 /** Arquivo que o servidor mandou enviar; só estes podem entrar num post. */
-export type PendingUpload = Pick<Media, "id" | "url" | "name" | "type" | "size"> & { createdAt: number };
+export type PendingUpload = Pick<Media, "id" | "url" | "name" | "type" | "size"> & {
+  createdAt: number;
+  /** O Zernio já confirmou a chegada do arquivo. */
+  completed?: boolean;
+};
 
 type Registration = Awaited<ReturnType<typeof registerClient>>;
 type Tokens = {
@@ -296,6 +302,14 @@ export class Connections extends DurableObject<Env> {
     const next: Draft = { ...current, status: "enviando", sentAt: current.sentAt ?? now, attemptAt: now };
     await this.ctx.storage.put(`draft:${id}`, next);
     return next;
+  }
+
+  /** Reserva um agendado para alterar ou cancelar; `null` se já não está ou há outra mudança em curso. */
+  async claimChange(id: string): Promise<Draft | null> {
+    const current = await this.getDraft(id);
+    const now = Date.now();
+    if (current?.status !== "agendado" || now - (current.changingAt ?? 0) < STALE_CHANGE_MS) return null;
+    return this.updateDraft(id, { changingAt: now });
   }
 
   /** Uso único da aprovação do formulário: retorna false se já foi consumida. */

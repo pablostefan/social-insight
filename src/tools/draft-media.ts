@@ -1,4 +1,5 @@
 /** Arquivos de um rascunho: confere o envio e, antes de publicar, se continua o mesmo. */
+import type { PendingUpload } from "../connections";
 import { checkMediaSet, checkSize, kindOf, MAX_ALT_LENGTH, type Media } from "../domain/media";
 import { inspect } from "../media/transfer";
 import { ZernioError } from "../zernio/api";
@@ -13,12 +14,19 @@ function altText(value?: string): string | undefined {
   return clean || undefined;
 }
 
-async function loadOne(context: Context, api: ZernioPublishing, input: MediaInput): Promise<Media> {
-  const upload = await context.connections.getUpload(input.id);
-  if (!upload) throw new RangeError(`Arquivo ${input.id} desconhecido. Use enviar_midia primeiro.`);
+/** Confirma a chegada uma vez só: não se sabe se o Zernio aceita confirmar de novo. */
+async function complete(context: Context, api: ZernioPublishing, upload: PendingUpload): Promise<string> {
   const { url } = await api.completeUpload(upload.id).catch(() => {
     throw new ZernioError(`O arquivo ${upload.name} ainda não chegou. Faça o PUT no uploadUrl e tente de novo.`);
   });
+  await context.connections.saveUpload({ ...upload, url, completed: true });
+  return url;
+}
+
+async function loadOne(context: Context, api: ZernioPublishing, input: MediaInput): Promise<Media> {
+  const upload = await context.connections.getUpload(input.id);
+  if (!upload) throw new RangeError(`Arquivo ${input.id} desconhecido. Use enviar_midia primeiro.`);
+  const url = upload.completed ? upload.url : await complete(context, api, upload);
   const found = await inspect(url);
   if (found.type !== upload.type || found.size !== upload.size)
     throw new RangeError(`O arquivo ${upload.name} não é o que foi anunciado (tipo ou tamanho diferente).`);

@@ -140,3 +140,45 @@ describe("cancelar", () => {
     expect(publishing.deleted).toHaveLength(0);
   });
 });
+
+describe("achados da revisão", () => {
+  const stored = (id: string) => stubOf(PABLO).getDraft(id);
+
+  it("remarcar para longe leva a validade do rascunho junto", async () => {
+    const id = await scheduled();
+    const { run } = await connect(answer("Alterar"));
+    await run("alterar_agendamento", { rascunho: id, agendar_para: noon(30) });
+    const draft = await stored(id);
+    expect(draft?.expiresAt).toBeGreaterThan(draft?.scheduledFor ?? Number.POSITIVE_INFINITY);
+  });
+
+  it("dois cancelamentos ao mesmo tempo não liberam a vaga de outro post", async () => {
+    const first = await scheduled("Um");
+    await scheduled("Dois");
+    const { run } = await connect(answer("Cancelar agendamento"));
+    await Promise.all([1, 2].map(() => run("cancelar_agendamento", { rascunho: first })));
+    expect(await slots()).toBe(1);
+  });
+
+  it("agendado incerto perto da hora ainda pode ser reenviado com a mesma chave", async () => {
+    await enableWrite();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { run, prepare } = await connect(answer("Agendar"));
+    const id = await prepare({ texto: "Incerto", agendar_para: new Date(Date.now() + 10 * 60_000).toISOString() });
+    publishing.failWith = 500;
+    await run("publicar_post", { rascunho: id });
+    publishing.failWith = 0;
+    vi.setSystemTime(Date.now() + 7 * 60_000);
+    expect((await run("publicar_post", { rascunho: id })).structuredContent).toMatchObject({ status: "agendado" });
+    expect(new Set(publishing.attempts.map((a) => a.key)).size).toBe(1);
+  });
+
+  it("alteração sem resposta guarda o horário mais tarde e não devolve vaga", async () => {
+    const id = await scheduled();
+    publishing.failChange = 500;
+    const { run } = await connect(answer("Alterar"));
+    await run("alterar_agendamento", { rascunho: id, agendar_para: noon(5) });
+    expect((await stored(id))?.scheduledFor).toBe(parseSchedule(noon(5), Date.now()));
+    expect(await slots()).toBe(2);
+  });
+});

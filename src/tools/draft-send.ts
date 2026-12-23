@@ -65,7 +65,12 @@ async function send(context: Context, api: ZernioPublishing, { draft, first, day
 /** Reserva o rascunho e a cota do dia em que o post sai; o reenvio no mesmo dia não gasta outra vaga. */
 export async function submitDraft(context: Context, draft: Draft) {
   // a resposta ao formulário demora: o horário precisa continuar no futuro
-  if (draft.scheduledFor !== undefined) assertSchedulable(draft.scheduledFor, Date.now());
+  if (draft.scheduledFor !== undefined) {
+    if (draft.status === "pendente") assertSchedulable(draft.scheduledFor, Date.now());
+    // reenvio depois da hora publicaria na hora, se o primeiro pedido não tiver chegado
+    else if (draft.scheduledFor <= Date.now())
+      return fail("A hora já passou. Confira na fila do Zernio e no LinkedIn antes de preparar outro rascunho.");
+  }
   const api = await zernioPublishing(context);
   const claimed = await context.connections.claimDraft(draft.id);
   if (!claimed?.sentAt) return fail("Este rascunho já está sendo enviado ou foi publicado.");

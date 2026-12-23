@@ -1,27 +1,51 @@
-# Plugin Social Insight (protótipo P1)
+# Plugin Social Insight
 
-Protótipo (etapa **P1**). Empacota o MCP remoto do Social Insight e a skill compartilhada `revisao-semanal` sem nenhum segredo dentro do pacote.
+Instala de uma vez o servidor MCP e duas skills (textos que ensinam a IA a fazer uma tarefa): `revisao-semanal` e `escrever-post`. Você precisa ter o seu servidor publicado (veja o [README](../README.md)). O pacote não leva tokens nem senhas: o login acontece no navegador.
 
-## O que tem nesta pasta
+## Montar
 
-- **Servidor MCP (somente leitura):** `https://social-insight.SEU-SUBDOMINIO.workers.dev/mcp`
-- **Skill compartilhada:** `skills/revisao-semanal/SKILL.md`
-- **Claude Code:** `.claude-plugin/plugin.json` e `.mcp.json`
-- **Codex:** `.codex-plugin/plugin.json` e `mcp.json`
-- **Antigravity:** `.antigravity-plugin/plugin.json` e `mcp_config.json`
+```bash
+npm run plugin
+```
 
-Os manifestos ficam em subpastas separadas para conviverem no mesmo pacote sem conflito de campos. Nenhum arquivo contém tokens, chaves ou senhas: a autenticação acontece via OAuth no servidor remoto.
+Usa o `subdomain` do `deploy.local.json`. Para outro endereço: `npm run plugin -- https://social-insight.seu-subdominio.workers.dev`. O resultado fica em `dist/marketplace` (fora do git). Não apague a pasta depois de instalar.
 
-Antes, copie `.mcp.json.example`, `mcp.json.example` e `mcp_config.json.example` sem o `.example` e troque o endereço pelo do seu servidor.
+## Instalar
 
-## Como testar a instalação local (critério de pronto de P1)
+Claude Code:
 
-1. **Claude Code:** aponte o diretório `plugin/` como plugin local / marketplace de teste e verifique se o servidor `social-insight` e a skill `revisao-semanal` aparecem.
-2. **Codex:** carregue `plugin/` usando o manifesto `.codex-plugin/plugin.json` e `mcp.json` e confirme que as 13 ferramentas MCP (quando publicadas) respondem igual.
-3. **Antigravity:** instale ou copie `plugin/` (com `.antigravity-plugin/plugin.json` e `mcp_config.json`) em um diretório de plugins local e confirme a descoberta do MCP e da skill `revisao-semanal`.
+```bash
+claude plugin marketplace add ./dist/marketplace
+```
 
-Após validar os três programas, teste o prompt: *"Faça minha revisão semanal do LinkedIn"* e confira se os números batem nos três.
+```bash
+claude plugin install social-insight@social-insight
+```
 
-## Escopo atual
+Codex:
 
-Somente leitura por padrão no Zernio (`accounts:read analytics:read`). Inclui `preferencias` (P2), `ensaio_formulario` (P3), `preparar_post` (P4) e publicação opcional com autorização incremental e elicitation (`publicar_post` e `estado_da_publicacao`, P5) — pendentes de deploy e testes reais descritos em `docs/publicacao.md`.
+```bash
+codex plugin marketplace add ./dist/marketplace
+```
+
+```bash
+codex plugin add social-insight@social-insight
+```
+
+Antigravity:
+
+```bash
+agy plugin install ./dist/marketplace/social-insight
+```
+
+Se você já tinha ligado o servidor direto no programa, remova essa ligação para as ferramentas não aparecerem duas vezes.
+
+## O que foi conferido
+
+| Programa | Situação |
+| --- | --- |
+| Claude Code | instalou numa configuração de teste, com as 2 skills e o servidor listados |
+| Codex | instalou numa configuração de teste e o servidor apareceu; login não testado |
+| Antigravity | só `agy plugin validate`; a instalação não foi testada |
+
+Em nenhum dos três o plugin foi usado numa conversa, e o formulário de aprovação só foi visto no Claude Code.

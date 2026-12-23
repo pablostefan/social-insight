@@ -34,6 +34,9 @@ function registerListar(server: McpServer, context: Context) {
             rascunho: d.id,
             quando: formatSchedule(d.scheduledFor ?? 0),
             texto: d.preview,
+            ...((d.scheduledFor ?? 0) <= Date.now() && {
+              situacao: "A hora já passou: confira com estado_da_publicacao.",
+            }),
             arquivos: (d.media ?? []).map((m) => m.name),
           })),
         });
@@ -68,7 +71,8 @@ function registerAlterar(server: McpServer, context: Context, props: Props, opts
             const replaceMedia = change.midia !== undefined;
             if (replaceMedia) await assertSameFiles(next.media);
             // a resposta demora: confere de novo se o post ainda pode mudar
-            return applyChange(context, await scheduledDraft(context, rascunho), next, replaceMedia);
+            await scheduledDraft(context, rascunho);
+            return applyChange(context, rascunho, next, replaceMedia);
           },
         });
       }),
@@ -96,7 +100,10 @@ function registerCancelar(server: McpServer, context: Context, props: Props, opt
           hash: await draftHash(current, "cancelar"),
           choice: CANCEL,
           message: () => cancelMessage(current),
-          run: async () => cancelPost(context, await scheduledDraft(context, rascunho)),
+          run: async () => {
+            await scheduledDraft(context, rascunho);
+            return cancelPost(context, rascunho);
+          },
         });
       }),
   );

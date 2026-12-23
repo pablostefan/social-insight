@@ -32,6 +32,8 @@ export type Draft = {
   scheduledFor?: number;
   /** Dia (UTC) em que a vaga do limite diário foi reservada. */
   publishDay?: string;
+  /** Uma alteração ou cancelamento em andamento; impede duas ao mesmo tempo. */
+  changingAt?: number;
   accountId: string;
   accountName: string;
   idempotencyKey: string;
