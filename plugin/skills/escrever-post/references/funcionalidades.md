@@ -46,11 +46,11 @@ Cada nível acima de Base soma ao anterior. "Com." não depende de "Pub.".
 | `comparar_posts` | vários posts lado a lado | Base | não | Simulado; no real, os posts da conta testada voltaram "não encontrado" |
 | `quando_postar` | desempenho por dia e hora e vida útil do post | Base | não | Simulado |
 | `preferencias` | fuso, idioma e tom | nenhuma | não | Local |
-| `meu_perfil` | lê o perfil de escrita: quem é, público, objetivo, temas, o que evitar, regras, exemplos, decisões e teste em andamento | nenhuma | não | Simulado |
-| `atualizar_perfil` | muda o perfil de escrita, depois do sim da pessoa na conversa | nenhuma | não | Simulado |
-| `exportar_perfil` | devolve o perfil em Markdown, para a pessoa guardar | nenhuma | não | Simulado |
+| `meu_perfil` | lê o perfil de escrita: quem é, público, objetivo, temas, o que evitar, regras, exemplos, decisões e teste em andamento | nenhuma | não | Real |
+| `atualizar_perfil` | muda o perfil de escrita, depois do sim da pessoa na conversa | nenhuma | não | Real |
+| `exportar_perfil` | devolve o perfil em Markdown, para a pessoa guardar | nenhuma | não | Real |
 | `registrar_correcao` | anota o que a pessoa corrigiu num rascunho, ou mais uma vez a mesma | nenhuma | não, mas a pessoa é avisada | Simulado |
-| `minhas_correcoes` | lista as correções e quantas vezes cada uma aconteceu | nenhuma | não | Simulado |
+| `minhas_correcoes` | lista as correções e quantas vezes cada uma aconteceu | nenhuma | não | Real, com a lista vazia; com dados: Simulado |
 | `resolver_correcao` | vira regra do perfil ou é descartada | nenhuma | não, mas só com o sim da pessoa | Simulado |
 | `revisar_texto` | aponta marcas de texto de IA e poupa o que a pessoa faz nos exemplos dela; `preparar_post` repete o aviso em `marcasDeIa` | nenhuma | não | Simulado |
 

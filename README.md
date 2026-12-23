@@ -19,7 +19,7 @@ MCP (Model Context Protocol) é o padrão que deixa programas como Claude, Codex
 | Parte | Situação |
 | --- | --- |
 | Métricas do período | testadas com dados reais no Claude Code e no Codex |
-| Métricas por post, perfil, comparação e testes de características | só com um Zernio simulado; perfil e escrita usados no Claude Code e no Codex com uma pessoa fictícia |
+| Métricas por post, perfil, comparação e testes de características | só com um Zernio simulado (o perfil já foi gravado e lido na conta real); perfil e escrita usados no Claude Code e no Codex com uma pessoa fictícia |
 | Publicação em Page | texto, imagens, marcação, primeiro comentário, editar e apagar |
 | Agendamento | um post agendado e cancelado antes de sair |
 | Publicação no perfil pessoal | publicar na hora, só com um Zernio simulado |
@@ -79,7 +79,7 @@ Para Codex, Antigravity e o plugin, copie o arquivo `.example` correspondente (s
 
 ## Documentos
 
-[Plano](docs/plano.md) · [Decisões](docs/decisoes.md) · [Publicação](docs/publicacao.md) · [Marcações](docs/mencoes.md) · [Estado](ESTADO.md) · [Regras para assistentes](AGENTS.md)
+[Como rodar](docs/como-rodar.md) · [Decisões](docs/decisoes.md) · [Publicação](docs/publicacao.md) · [Marcações](docs/mencoes.md) · [Page e interações](docs/pagina-e-interacoes.md) · [Histórico](docs/historico) · [Estado](ESTADO.md) · [Regras para assistentes](AGENTS.md)
 
 ```bash
 npm run check

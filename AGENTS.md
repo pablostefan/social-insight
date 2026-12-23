@@ -1,12 +1,13 @@
 # Social Insight
 
-MCP remoto (TypeScript, Cloudflare Workers) que consulta as métricas do LinkedIn pessoal pelo Zernio.
+Servidor MCP remoto (TypeScript, Cloudflare Workers) e plugin para escrever, publicar e medir posts no LinkedIn pelo Zernio.
 Este é o arquivo único de regras para Claude Code, Codex e Antigravity.
 
 ## Antes de começar
 
 1. Leia `ESTADO.md`: o que está feito, o próximo passo e os comandos.
-2. Plano em `docs/plano.md`; o porquê das escolhas em `docs/decisoes.md`.
+2. O porquê das escolhas em `docs/decisoes.md`. `docs/historico/` é só consulta.
+3. Conforme a tarefa: publicação e níveis de acesso em `docs/publicacao.md`; Page e interações em `docs/pagina-e-interacoes.md`; rodar e publicar o servidor em `docs/como-rodar.md`; o que cada ferramenta faz e o que já foi provado em `plugin/skills/escrever-post/references/funcionalidades.md`.
 
 ## Regras
 
@@ -23,9 +24,11 @@ Este é o arquivo único de regras para Claude Code, Codex e Antigravity.
 
 ## Código
 
-- `src/domain/`: regras puras, sem rede nem MCP (um futuro plugin vai reaproveitar).
+- `src/domain/`: regras puras, sem rede nem MCP.
 - `src/zernio/`: login, leituras e a escrita da publicação (`publishing.ts`). `src/tools/`: ferramentas MCP. `src/auth/`: login no nosso servidor. `src/linkedin/`: só o link curto.
 - Nomes das ferramentas são um contrato: não renomear.
 - Teste antes do código, com o Zernio simulado. Rode `npm run check` antes de dizer que terminou.
 - Dependências com versão exata e `package-lock.json`.
-- Ao fim de cada etapa, atualize `ESTADO.md`.
+- `plugin/`: skills e manifestos. Mudou uma skill ou ferramenta, atualize `funcionalidades.md` e a versão nos três `plugin.json`.
+- Repositório público: nada pessoal do dono em código, teste, exemplo ou documento.
+- Ao fim de cada etapa, reescreva `ESTADO.md`, curto; o registro antigo vai para `docs/historico/`.

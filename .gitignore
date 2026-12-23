@@ -30,6 +30,7 @@ plugin/mcp_config.json
 .mcp.json
 .agents/plugins/
 _to_delete/
+_telas/
 
 # anotações de trabalho, só na máquina do autor
 TODO.md

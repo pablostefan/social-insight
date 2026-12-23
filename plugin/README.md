@@ -38,13 +38,15 @@ Antigravity:
 agy plugin install ./dist/marketplace/social-insight
 ```
 
+Depois de instalar, entre na conta: no Claude Code, `/mcp` e autentique `social-insight`; no Codex, `codex mcp login social-insight`; no Antigravity, Plugins > Installed > MCP Servers > Authenticate. No Codex e no Antigravity, este passo com o plugin ainda não foi testado.
+
 Se você já tinha ligado o servidor direto no programa, remova essa ligação para as ferramentas não aparecerem duas vezes.
 
 ## O que foi conferido
 
 | Programa | Situação |
 | --- | --- |
-| Claude Code | instalou numa configuração de teste, com as 2 skills da versão 0.4.0 e o servidor listados |
+| Claude Code | instalou numa configuração de teste, com as skills da versão 0.4.0 (eram duas) e o servidor listados; a 0.6.0 ainda não foi instalada |
 | Codex | instalou numa configuração de teste e o servidor apareceu; login não testado |
 | Antigravity | só `agy plugin validate`; a instalação não foi testada. Com as skills e um servidor simulado postos à mão numa pasta, listou as 45 ferramentas e as 4 skills |
 
