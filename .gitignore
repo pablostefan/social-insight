@@ -37,3 +37,6 @@ docs/plano-inicial.md
 docs/plano-plugin.md
 docs/ci.yml
 experimentos/
+
+# configuração local dos assistentes
+.claude/

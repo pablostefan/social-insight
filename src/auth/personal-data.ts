@@ -24,7 +24,7 @@ export async function eraseData(connections: Stub, confirmed: boolean, warning: 
   const posts = await connections.eraseData();
   return page(
     "Dados apagados",
-    `<p>Apagamos ${posts} post(s) salvo(s), as fichas, os rascunhos, o perfil de escrita, as decisões, os testes e as preferências deste servidor.</p>
+    `<p>Apagamos ${posts} post(s) salvo(s), as fichas, os rascunhos, o perfil de escrita, as correções, as decisões, os testes e as preferências deste servidor.</p>
 <p>Nada mudou no LinkedIn nem no Zernio, e a conexão continua ativa.</p>${warning}${BACK}`,
   );
 }

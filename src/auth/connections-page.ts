@@ -147,7 +147,7 @@ ${languageSelect(prefs.idioma)}
 }
 
 function dataPanel({ csrf }: ConnectionsView) {
-  const side = `<h2>Seus dados</h2><p class="muted">Posts salvos, fichas, rascunhos, perfil de escrita, decisões, testes e preferências guardados aqui.</p>`;
+  const side = `<h2>Seus dados</h2><p class="muted">Posts salvos, fichas, rascunhos, perfil de escrita, correções, decisões, testes e preferências guardados aqui.</p>`;
   const main = `<form method="post" action="/conexoes/dados/baixar">${hidden(csrf)}
 <p><button class="btn">Baixar meus dados</button></p></form><hr>
 <form method="post" action="/conexoes/dados/apagar">${hidden(csrf)}

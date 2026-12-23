@@ -3,6 +3,13 @@ import { decrypt, encrypt } from "./auth/crypto";
 import { revokeZernio, type ZernioTokens, zernioClient } from "./auth/zernio";
 import type { Decision, Decisions } from "./domain/comparison";
 import {
+  addCorrection,
+  type Correction,
+  type CorrectionInput,
+  closeCorrection,
+  repeatCorrection,
+} from "./domain/corrections";
+import {
   canSend,
   DAILY_LIMITS,
   DRAFT_TTL_MS,
@@ -12,13 +19,21 @@ import {
   MAX_PUBLISH_PER_DAY,
   RESEND_WINDOW_MS,
   SENT_TTL_MS,
+  utcDayKey,
 } from "./domain/drafts";
 import { activeOf, type Experiment, endOf, isCarded, keyOf } from "./domain/experiment";
 import type { Media } from "./domain/media";
 import { exportOf } from "./domain/personal-data";
 import type { SavedPost } from "./domain/posts";
 import { mergePreferences, type Preferences } from "./domain/preferences";
-import { EMPTY_PROFILE, mergeProfile, type Profile, type ProfilePatch } from "./domain/profile";
+import {
+  EMPTY_PROFILE,
+  mergeProfile,
+  type Profile,
+  type ProfilePatch,
+  type StoredProfile,
+  upgradeProfile,
+} from "./domain/profile";
 import type { Env } from "./env";
 import {
   type Access,
@@ -63,6 +78,8 @@ type Tokens = {
   scope?: string;
   clientScope?: string;
 };
+
+const newId = () => crypto.randomUUID().slice(0, 8);
 
 /**
  * Um objeto por pessoa. Guarda os tokens dela (cifrados) e, por ser um so,
@@ -296,24 +313,50 @@ export class Connections extends DurableObject<Env> {
       uploads: [...(await this.ctx.storage.list<PendingUpload>({ prefix: "upload:" })).values()],
       preferencias: await this.getPreferences(),
       perfil: await this.getProfile(),
+      correcoes: await this.listCorrections(),
       decisoes: await this.getDecisions(),
     });
   }
 
   async getProfile(): Promise<Profile> {
-    return (await this.ctx.storage.get<Profile>("profile")) ?? EMPTY_PROFILE;
+    return upgradeProfile((await this.ctx.storage.get<StoredProfile>("profile")) ?? EMPTY_PROFILE);
   }
 
   /** O limite depende do que já está guardado: a recusa volta como texto, para o modelo corrigir. */
   async updateProfile(patch: ProfilePatch): Promise<{ profile: Profile } | { error: string }> {
     try {
-      const profile = mergeProfile(await this.getProfile(), patch, () => crypto.randomUUID().slice(0, 8));
+      const profile = mergeProfile(await this.getProfile(), patch, { id: newId, day: utcDayKey(Date.now()) });
       await this.ctx.storage.put("profile", profile);
       return { profile };
     } catch (error) {
       if (error instanceof RangeError) return { error: error.message };
       throw error;
     }
+  }
+
+  async listCorrections(): Promise<Correction[]> {
+    return (await this.ctx.storage.get<Correction[]>("corrections")) ?? [];
+  }
+
+  /** Uma correção nova, ou mais uma vez de uma que já está no registro. */
+  async recordCorrection(input: CorrectionInput | { repete: string }): Promise<Correction> {
+    const all = await this.listCorrections();
+    const day = utcDayKey(Date.now());
+    const { list, correction } =
+      "repete" in input ? repeatCorrection(all, input.repete, day) : addCorrection(all, input, newId(), day);
+    await this.ctx.storage.put("corrections", list);
+    return correction;
+  }
+
+  /** Com `regra`, a correção vira regra do perfil, no lugar de outra se `substitui` vier; sem ela, é descartada. */
+  async resolveCorrection(id: string, regra?: string, substitui?: string): Promise<Profile> {
+    const closed = closeCorrection(await this.listCorrections(), id, regra ? "promovida" : "descartada");
+    const profile = await this.getProfile();
+    const patch = { adicionar_regras: regra ? [regra] : [], remover_regras: substitui ? [substitui] : [] };
+    const next = regra ? mergeProfile(profile, patch, { id: newId, day: utcDayKey(Date.now()) }) : profile;
+    // as duas gravações no mesmo pedido: ou as duas valem, ou nenhuma
+    await this.ctx.storage.put({ corrections: closed, profile: next });
+    return next;
   }
 
   async getDecisions(): Promise<Decisions> {
@@ -356,7 +399,7 @@ export class Connections extends DurableObject<Env> {
   /** Apaga posts, rascunhos, perfil, decisões, testes e preferências; devolve quantos posts havia. */
   async eraseData(): Promise<number> {
     const posts = (await this.listPosts()).length;
-    const keys = ["preferences", "profile", "decisions", "experiments"];
+    const keys = ["preferences", "profile", "corrections", "decisions", "experiments"];
     for (const prefix of PERSONAL_PREFIXES) keys.push(...(await this.ctx.storage.list({ prefix })).keys());
     for (let i = 0; i < keys.length; i += DELETE_BATCH) await this.ctx.storage.delete(keys.slice(i, i + DELETE_BATCH));
     return posts;

@@ -1,7 +1,7 @@
 # Escrever
 
-1. Chame `preferencias` (idioma) e `meu_perfil` com `com_exemplos: true`.
-   - Siga as `regras` e o ritmo dos `exemplos`, sem copiar frases nem histórias deles.
+1. Chame `preferencias` (idioma) e `meu_perfil` com `com_exemplos: true` e o `tipo` do que vai escrever (`post`, `comentario`, `resposta` ou `mensagem`).
+   - Siga as `regras` e o ritmo dos `exemplos` aprovados, sem copiar frases nem histórias deles. Os recusados mostram o que não repetir; leia o `motivo`.
    - Escreva para o `publico` e o `objetivo` dela, com `sobre` como contexto.
    - Nunca toque no que está em `evitar`. Se o pedido for sobre isso, avise antes de escrever.
    - `decisoes`: prefira o que está em `usar`, evite o que está em `nao_usar` e, se algo em `testar` couber na história, ofereça. A história decide, não a lista.

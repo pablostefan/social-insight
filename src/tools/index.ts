@@ -6,6 +6,7 @@ import { registerAutoReply } from "./auto-reply";
 import { registerComments } from "./comments";
 import { registerComparison } from "./comparison";
 import { registerConexoes } from "./conexoes";
+import { registerCorrections } from "./corrections";
 import { registerEngagement } from "./engagement";
 import { registerExperiment } from "./experiment";
 import { registerImport } from "./import";
@@ -45,6 +46,7 @@ export function buildServer(env: Env, props: Props, era: "legacy" | "modern" = "
   registerPreferences(server, context);
   registerProfile(server, context);
   registerReview(server, context);
+  registerCorrections(server, context);
   registerPublishing(server, context, props, { era, codec });
   registerSchedule(server, context, props, { era, codec });
   registerMedia(server, context);

@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 2026-12-23. `npm run check`: 210 testes passando.
+Atualizado em 2026-12-23. `npm run check`: 220 testes passando.
 
 ## Feito
 
@@ -177,7 +177,11 @@ Skill `pauta` (só texto, usa as ferramentas que já existem), também fora dess
 
 ## Texto com cara de gente, prova e auditoria (2026-12-23)
 
-`revisar_texto` (45 ferramentas) e `references/humanizar.md`; `preparar_post` devolve `marcasDeIa`. Tudo local, sem commit nem deploy.
+`revisar_texto` (45 ferramentas) e `references/humanizar.md`; `preparar_post` devolve `marcasDeIa`.
+**No ar** com o "sim" do dono, commit local `ef93991`, sem push, versão `7f0b1e82-34d4-44de-8010-62a03c6f22ad`. Voltar:
+`npx wrangler rollback c355d056-91b7-477d-b585-a56d8f1fd5c1 --config wrangler.local.jsonc --env production`.
+Conferido sem login: `/mcp` 401, `/conexoes` 302, `Origin` de fora 403. Com a conta real, nada foi usado ainda: no Codex as
+ferramentas não apareceram (falta ver o login). `POST` sem corpo em `/conexoes/*` responde 500 em vez de 400 (já era assim).
 Prova com uma pessoa fictícia e Zernio simulado: no Claude Code, perfil, lista, início de teste, pauta e rascunho; no Codex, rascunho.
 No Antigravity só a lista de ferramentas: sem tela, ele recusa ferramentas que pedem permissão.
 Comparação às cegas de 4 pares de textos (3 histórias), 2 juízes de IA, 2 ordens: "menos IA" 14 de 16 para o plugin, "mais dela" 13 de
@@ -186,9 +190,16 @@ criticada, e o método passou a tratá-la como opcional; essa mudança não foi 
 Limite conhecido: o Codex ainda acrescentou frases que a pessoa não contou; a skill manda cortar ou avisar ("Acrescentei: ...").
 Auditoria de código e de skills: achados corrigidos. O principal era uma expressão em `ai-signs.ts` que travava com hashtags coladas.
 
+## Aprender com as correções (2026-12-23)
+
+Branch `claude/voz-e-aprendizado`, só local, sem push. Exemplos por tipo, `exportar_perfil`, `registrar_correcao`,
+`minhas_correcoes` e `resolver_correcao` (49 ferramentas); `publicar_post` e as outras ações dizem `aprovadoPor`; guia
+`references/responder.md`; plugin 0.6.0. As skills desta versão precisam do servidor novo: até o deploy, o que está no ar não tem
+as quatro ferramentas.
+
 ## Próximo passo
 
-Commit e deploy, quando o dono pedir. Depois, os testes reais abaixo.
+Com o sim do dono: commit e deploy desta branch. Só depois, instalar o plugin 0.6.0 nos três programas (`plugin/README.md`) e entrar com a conta. Depois, os testes reais abaixo.
 
 Testes reais que faltam (tabela "Provado" na referência).
 

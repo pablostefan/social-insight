@@ -76,14 +76,18 @@ type Approval = {
 export async function confirm(approval: Approval): Promise<CallToolResult | InputRequiredResult> {
   const { context, chat, direct, opts } = approval;
   const byChat = () => confirmInChat({ ...approval, answer: chat ?? "" });
-  if (chat !== undefined && chat !== ASK) return byChat();
-  const skip = direct ?? (chat === ASK ? byChat : undefined);
+  if (chat !== undefined && chat !== ASK) return approvedBy("chat", await byChat());
+  const skip = direct ? async () => approvedBy("chat", await direct()) : chat === ASK ? byChat : undefined;
   if (skip) {
     if (!chatApprovalEnabled(context)) return chatDisabled();
     if (!canElicit(approval.ctx as ToolReq, opts.era)) return skip();
   }
   return confirmByForm(approval, skip);
 }
+
+/** Diz por onde veio o sim: no chat o servidor confia no assistente, no formulário não. */
+const approvedBy = (caminho: "formulario" | "chat", result: CallToolResult) =>
+  result.isError || !result.structuredContent ? result : ok({ ...result.structuredContent, aprovadoPor: caminho });
 
 async function showForm({ props, opts, ctx, draftId, hash, choice, message }: Approval) {
   if (!canElicit(ctx as ToolReq, opts.era))
@@ -120,5 +124,5 @@ async function confirmByForm(approval: Approval, skip?: () => Promise<CallToolRe
   if (!auto && (action !== "accept" || accepted?.decisao !== approval.choice.yes)) return refused(action, !!skip);
   if (!(await context.connections.consumeApproval(state.id)))
     return fail("Aprovação já utilizada. Inicie uma nova confirmação.");
-  return auto ? skip() : approval.run();
+  return auto ? skip() : approvedBy("formulario", await approval.run());
 }

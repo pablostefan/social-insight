@@ -81,10 +81,10 @@ describe("aprovação pelo chat", () => {
     const code = codeOf(await change("Novo", "pedir"));
     expect((await change("Outro", code)).isError).toBe(true);
     expect(publishing.updates).toHaveLength(0);
-    expect((await change("Novo", code)).isError).toBeFalsy();
+    expect((await change("Novo", code)).structuredContent).toMatchObject({ aprovadoPor: "chat" });
     expect(publishing.updates[0]?.body.content).toBe("Novo");
     const out = await run("cancelar_agendamento", { rascunho: id, sem_formulario: true });
-    expect(out.structuredContent).toMatchObject({ status: "cancelado" });
+    expect(out.structuredContent).toMatchObject({ status: "cancelado", aprovadoPor: "chat" });
   });
 });
 

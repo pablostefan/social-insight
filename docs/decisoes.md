@@ -121,3 +121,12 @@ O dono pediu. O `lnkd.in` responde 301 e o endereço do post já traz `share-<id
 - **Aponta, não corrige:** reescrita automática trocaria uma marca por outra e poderia mudar o sentido.
 - **O jeito da pessoa vence:** o que aparece nos exemplos do perfil não é acusado.
 - **Não é detector de IA** e não promete enganar um.
+
+## 2026-12-23: aprender com as correções e uso junto com outros projetos (Claude Code)
+
+- **A voz mora no servidor:** é o único lugar que todos os programas alcançam. `exportar_perfil` dá uma cópia em Markdown, sem data de geração, para duas cópias iguais saírem iguais.
+- **Exemplo pode ser rascunho de IA aprovado,** mas a origem fica marcada, e só o que a pessoa escreveu serve para `revisar_texto` poupar uma marca.
+- **3 aprovados e 2 recusados por tipo:** cada exemplo ocupa espaço na conversa toda vez que se escreve. Os gravados antes viram tipo `outro` e nenhum se perde.
+- **Registrar sem perguntar, virar regra só com o sim:** a correção em aberto não muda como se escreve. Duas vezes é uma escolha prática, não vem de estudo.
+- **Sem trecho em resposta, comentário e mensagem:** poderia guardar texto de outra pessoa.
+- **O plugin não conhece outros projetos.** Quem quiser juntar com arquivos próprios faz isso do lado de lá, chamando as ferramentas.

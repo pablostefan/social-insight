@@ -12,7 +12,7 @@ MCP (Model Context Protocol) é o padrão que deixa programas como Claude, Codex
 - **Agendamento:** publica no horário que você marcar, no fuso escolhido em `/conexoes`; alterar e cancelar também pedem aprovação.
 - **Plugin:** instala o servidor e quatro skills no Claude Code, no Codex ou no Antigravity ([como](plugin/README.md)).
 
-[Funcionalidades, permissões e limites](plugin/skills/escrever-post/references/funcionalidades.md): as 45 ferramentas, uma a uma.
+[Funcionalidades, permissões e limites](plugin/skills/escrever-post/references/funcionalidades.md): as 49 ferramentas, uma a uma.
 
 ## O que já foi testado
 

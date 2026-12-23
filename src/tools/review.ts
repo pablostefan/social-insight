@@ -3,14 +3,12 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { signsFor } from "../domain/ai-signs";
 import { MAX_POST_LENGTH } from "../domain/drafts";
+import { ownTexts } from "../domain/examples";
 import { type Context, ok } from "./shared";
 
 export async function reviewText({ connections }: Context, text: string) {
   const { exemplos } = await connections.getProfile();
-  return signsFor(
-    text,
-    exemplos.map((example) => example.texto),
-  );
+  return signsFor(text, ownTexts(exemplos));
 }
 
 export function registerReview(server: McpServer, context: Context) {

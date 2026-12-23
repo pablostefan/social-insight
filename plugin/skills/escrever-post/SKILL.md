@@ -13,6 +13,8 @@ Leia só o arquivo da etapa em que está:
 | --- | --- |
 | Escrever o texto, marcar, enquete, repost, links | [references/escrever.md](references/escrever.md) |
 | O método: história, objetivo, molde, final e revisão | [references/metodo.md](references/metodo.md) |
+| Escolher uma receita de post (problema, tese, projeto, conquista, checklist) | [references/receitas.md](references/receitas.md) |
+| Responder comentários | [references/responder.md](references/responder.md) |
 | Tirar cara de IA de um texto | [references/humanizar.md](references/humanizar.md) |
 | Anexar imagem, PDF ou vídeo | [references/arquivos.md](references/arquivos.md) |
 | Aprovar, publicar, agendar ou algo falhar | [references/publicar.md](references/publicar.md) |

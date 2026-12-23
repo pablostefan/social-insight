@@ -19,16 +19,7 @@ Escolham um: `alcance`, `conversa` ou `perfil` (ser descoberta por quem importa 
 
 ## 3. Um molde
 
-| Molde | Serve quando | `abertura` da ficha |
-| --- | --- | --- |
-| Problema visto de perto e uma hipótese aberta | ela achou uma falha ou uma dificuldade real | `problema_real` |
-| Teste com resultado | comparou duas formas de fazer | `experimento` |
-| Decisão sem resposta única | há bons motivos dos dois lados | `opiniao` |
-| Antes e depois | algo mudou e dá para mostrar | `problema_real` ou `experimento` |
-| Bastidor de um projeto | fez algo próprio | `projeto_proprio` |
-| Conquista | quer comemorar: o que é, o esforço em uma frase, quem ajudou | `conquista` |
-
-Molde é ponto de partida, não garantia de resultado.
+Escolha um só em [receitas](receitas.md), junto com ela. É ponto de partida, não garantia de resultado.
 
 ## 4. O texto
 
@@ -69,7 +60,7 @@ Antes de mostrar, confira número interno, nome de cliente ou colega, tela, cód
 
 ## 9. Aprender com a correção
 
-Se ela reescreveu um trecho, compare as versões. Mudança de fato não ensina estilo. Mudança de jeito que pareça se repetir vira **uma** proposta de regra, depois do post resolvido. Só com o sim, grave com `atualizar_perfil` em `adicionar_regras`.
+Se ela reescreveu ou cortou um trecho, inclusive uma frase que você avisou em "Acrescentei", siga "Aprender com as correções" na skill `meu-perfil`, depois do post resolvido. Se ela aprovou o texto com gosto, pergunte uma vez se ele serve de exemplo.
 
 ---
 

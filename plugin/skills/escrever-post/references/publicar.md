@@ -1,7 +1,7 @@
 # Aprovar, publicar e agendar
 
-1. `preparar_post` (com `midia`, `titulo_documento`, `agendar_para` se for o caso). Horários no fuso das preferências, `AAAA-MM-DDTHH:MM`, ao menos 5 minutos no futuro. Confirme a data por extenso quando ela disser "amanhã" ou "sexta".
-2. `publicar_post` com o id do rascunho.
+1. `preparar_post` (com `midia`, `titulo_documento`, `agendar_para` se for o caso). Horários no fuso das preferências, `AAAA-MM-DDTHH:MM`, ao menos 5 minutos no futuro. Sugira dia e hora em uma linha: primeiro o que estiver nas `regras` dela, depois `quando_postar`, com o aviso de amostra que vier. Sem nenhum dos dois, pergunte. Se agora for uma hora ruim para ela, ofereça agendar. Confirme a data por extenso quando ela disser "amanhã" ou "sexta".
+2. `publicar_post` com o id do rascunho. Na resposta, `aprovadoPor` diz se o sim veio do formulário ou do chat.
 3. `estado_da_publicacao` para confirmar.
 
 ## Aprovação

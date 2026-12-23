@@ -12,7 +12,7 @@ beforeEach(async () => {
 
 const counter = () => {
   let n = 0;
-  return () => `i${++n}`;
+  return { id: () => `i${++n}`, day: "2026-01-02" };
 };
 
 describe("mergeProfile", () => {

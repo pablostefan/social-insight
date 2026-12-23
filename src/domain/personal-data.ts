@@ -1,5 +1,6 @@
 /** O arquivo que a pessoa baixa: o conteúdo dela, sem identificadores internos de envio. */
 import type { Decisions } from "./comparison";
+import type { Correction } from "./corrections";
 import type { Draft } from "./drafts";
 import type { Experiment } from "./experiment";
 import type { Media } from "./media";
@@ -16,13 +17,15 @@ type Stored = {
   uploads: Pick<Media, "name" | "type" | "size">[];
   preferencias: Preferences;
   perfil: Profile;
+  correcoes: Correction[];
   decisoes: Decisions;
   testes: Experiment[];
 };
 
-export const exportOf = ({ posts, drafts, uploads, preferencias, perfil, decisoes, testes }: Stored) => ({
+export const exportOf = ({ posts, drafts, uploads, preferencias, perfil, correcoes, decisoes, testes }: Stored) => ({
   preferencias,
   perfil,
+  correcoes,
   decisoes,
   testes,
   posts: posts.map((p) => ({

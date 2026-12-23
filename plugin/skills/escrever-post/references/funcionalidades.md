@@ -1,6 +1,6 @@
 # Funcionalidades, permissões e limites
 
-Referência única das 45 ferramentas MCP do Social Insight. Conferida no código e nas fontes em 2026-12-23. O caminho é: assistente → nosso servidor MCP → API do Zernio → LinkedIn.
+Referência única das 49 ferramentas MCP do Social Insight. Conferida no código e nas fontes em 2026-12-23. O caminho é: assistente → nosso servidor MCP → API do Zernio → LinkedIn.
 
 ## Permissões
 
@@ -48,6 +48,10 @@ Cada nível acima de Base soma ao anterior. "Com." não depende de "Pub.".
 | `preferencias` | fuso, idioma e tom | nenhuma | não | Local |
 | `meu_perfil` | lê o perfil de escrita: quem é, público, objetivo, temas, o que evitar, regras, exemplos, decisões e teste em andamento | nenhuma | não | Simulado |
 | `atualizar_perfil` | muda o perfil de escrita, depois do sim da pessoa na conversa | nenhuma | não | Simulado |
+| `exportar_perfil` | devolve o perfil em Markdown, para a pessoa guardar | nenhuma | não | Simulado |
+| `registrar_correcao` | anota o que a pessoa corrigiu num rascunho, ou mais uma vez a mesma | nenhuma | não, mas a pessoa é avisada | Simulado |
+| `minhas_correcoes` | lista as correções e quantas vezes cada uma aconteceu | nenhuma | não | Simulado |
+| `resolver_correcao` | vira regra do perfil ou é descartada | nenhuma | não, mas só com o sim da pessoa | Simulado |
 | `revisar_texto` | aponta marcas de texto de IA e poupa o que a pessoa faz nos exemplos dela; `preparar_post` repete o aviso em `marcasDeIa` | nenhuma | não | Simulado |
 
 ## Escrever, publicar e agendar
@@ -134,7 +138,9 @@ LinkedIn Ads e mensagem privada.
 | Vídeo | 100 MB | `src/domain/media.ts` |
 | Rascunho | expira em 7 dias; depois de enviado, 30 dias a partir da saída | `src/domain/drafts.ts` |
 | Textos por `listar_posts` | 5 | `src/tools/posts.ts` |
-| Perfil de escrita | 20 regras de 200 caracteres, 5 exemplos de 3.000, 10 temas, 15 itens a evitar | `src/domain/profile.ts` |
+| Perfil de escrita | 20 regras de 200 caracteres, 10 temas, 15 itens a evitar | `src/domain/profile.ts` |
+| Exemplos do perfil | 3.000 caracteres cada; por tipo, 3 aprovados e 2 recusados | `src/domain/examples.ts` |
+| Correções | 60, com trecho de 300 caracteres só em post; pronta para regra na 2ª vez | `src/domain/corrections.ts` |
 | `o_que_funciona` | 40 posts por pedido, uma leitura cada, mais 24 de testes antigos; começa com 5 posts e só estima com 3 na linha | `src/tools/comparison.ts`, `src/domain/comparison.ts` |
 | Teste | um por vez, 8 posts, favorável com 13 de 16 comparações | `src/domain/experiment.ts` |
 | Assunto da ficha | 40 caracteres | `src/domain/traits.ts` |
