@@ -1,17 +1,12 @@
 import { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { Connections } from "../connections";
-import {
-  MAX_LANGUAGE_LENGTH,
-  MAX_TIMEZONE_LENGTH,
-  MAX_TONE_LENGTH,
-  mergePreferences,
-  type Preferences,
-} from "../domain/preferences";
+import { mergePreferences, type Preferences } from "../domain/preferences";
 import { allowedUserId, type Env, type Props } from "../env";
 import { ZERNIO_COMMENT_SCOPES, ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../zernio/oauth";
+import { connectionsPage } from "./connections-page";
 import { randomToken, sha256, sign, verify } from "./crypto";
 import { cookie, escapeHtml, page, readCookie, redirect } from "./http";
-import { listPrograms, type Program, programsSection, revokeAllPrograms } from "./programs";
+import { listPrograms, revokeAllPrograms } from "./programs";
 import { type Identity, revokeZernio, zernioAuthorizeUrl, zernioLogin } from "./zernio";
 
 const SESSION = "__Host-si-session";
@@ -53,9 +48,7 @@ const routes: Record<string, (request: Request, env: WebEnv) => Promise<Response
   "POST /authorize": answerConsent,
   "GET /conexoes": showConnections,
   "POST /conexoes/preferencias": savePreferences,
-  "POST /conexoes/publicacao/ativar": enablePublishing,
-  "POST /conexoes/comentarios/ativar": enableComments,
-  "POST /conexoes/publicacao/desativar": disablePublishing,
+  "POST /conexoes/permissoes": savePermissions,
   "POST /conexoes/zernio/desconectar": disconnect,
   "POST /conexoes/programas/remover": removeProgram,
 };
@@ -191,13 +184,13 @@ async function zernioCallback(request: Request, env: WebEnv): Promise<Response> 
   return redirect(redirectTo, headers);
 }
 
-async function startWebLogin(env: Env, requested?: string): Promise<Response> {
+async function startWebLogin(env: Env, requested?: string, startedAt = Date.now()): Promise<Response> {
   const scope = requested ?? (await loginScope(env));
   const login: Login = {
     state: randomToken(),
     verifier: randomToken() + randomToken(),
     scope,
-    startedAt: Date.now(),
+    startedAt,
   };
   const headers = new Headers();
   headers.append(
@@ -205,73 +198,6 @@ async function startWebLogin(env: Env, requested?: string): Promise<Response> {
     cookie(loginCookie(login.state), await sign(env.SESSION_SECRET, "login", login, 600), 600),
   );
   return redirect(await zernioAuthorizeUrl(env, login.state, await sha256(login.verifier), scope), headers);
-}
-
-/** Formulário de um botão só, sempre com o código contra CSRF. */
-const actionForm = (action: string, csrf: string, label: string, style: "" | "secondary" | "danger" = "") =>
-  `<form method="post" action="${action}">
-<input type="hidden" name="csrf" value="${csrf}">
-<div class="actions"><button${style && ` class="${style}"`}>${label}</button></div></form>`;
-
-const card = (title: string, badge: string, on: boolean, body: string) =>
-  `<section class="card"><div class="head"><h2>${title}</h2><span class="badge${on ? " on" : ""}">${badge}</span></div>
-${body}</section>`;
-
-const field = (label: string, hint: string, name: string, value: string, max: number) =>
-  `<label>${label}<small>${hint}</small><input name="${name}" value="${escapeHtml(value)}" maxlength="${max}"></label>`;
-
-function preferencesForm(prefs: Preferences, csrf: string, saved: boolean): string {
-  const tone = prefs.tomDeEscrita ?? "";
-  return `<section class="card"><h2>Preferências</h2>
-${saved ? '<p class="notice" role="status">Preferências salvas.</p>' : ""}
-<form method="post" action="/conexoes/preferencias">
-<input type="hidden" name="csrf" value="${csrf}">
-${field("Fuso horário", "Guardado, mas ainda sem efeito: métricas em UTC, agendamento em Brasília", "fuso", prefs.fuso, MAX_TIMEZONE_LENGTH)}
-${field("Idioma", "Como pt-BR ou en-US", "idioma", prefs.idioma, MAX_LANGUAGE_LENGTH)}
-${field("Tom de escrita", "Opcional", "tom_de_escrita", tone, MAX_TONE_LENGTH)}
-<div class="actions"><button>Salvar preferências</button></div></form></section>`;
-}
-
-function publishingSection(enabled: boolean, csrf: string): string {
-  if (enabled) {
-    const body = `<p class="muted">O servidor pode publicar (<code>posts:read posts:write</code>).</p>
-${actionForm("/conexoes/publicacao/desativar", csrf, "Desativar publicação", "danger")}`;
-    return card("Publicação", "Ativa", true, body);
-  }
-  const body = `<p class="muted">Somente leitura.</p>
-${actionForm("/conexoes/publicacao/ativar", csrf, "Ativar publicação")}`;
-  return card("Publicação", "Desativada", false, body);
-}
-
-function commentsSection(enabled: boolean, csrf: string): string {
-  const body = enabled
-    ? `<p class="muted">O servidor lê e responde comentários (<code>messaging:read messaging:write</code>).
-Para revogar, use "Desativar publicação".</p>`
-    : `<p class="muted">Opcional. Ativar também liga a publicação.</p>
-${actionForm("/conexoes/comentarios/ativar", csrf, "Ativar comentários", "secondary")}`;
-  return card("Comentários", enabled ? "Ativos" : "Desativados", enabled, body);
-}
-
-type View = {
-  login: string;
-  csrf: string;
-  canPublish: boolean;
-  canComment: boolean;
-  prefs: Preferences;
-  saved: boolean;
-  programs: Program[];
-};
-
-function connectionsPage({ login, csrf, canPublish, canComment, prefs, saved, programs }: View) {
-  const account = `<p class="muted">Você entrou como <strong>${escapeHtml(login)}</strong>.</p>
-${actionForm("/conexoes/zernio/desconectar", csrf, "Desconectar", "secondary")}`;
-  return (
-    card("Zernio", "Conectado", true, account) +
-    publishingSection(canPublish, csrf) +
-    commentsSection(canComment, csrf) +
-    programsSection(programs, csrf) +
-    preferencesForm(prefs, csrf, saved)
-  );
 }
 
 async function showConnections(request: Request, env: WebEnv): Promise<Response> {
@@ -286,8 +212,7 @@ async function showConnections(request: Request, env: WebEnv): Promise<Response>
   const saved = new URL(request.url).searchParams.get("salvo") === "1";
   const canComment = await connections.commentsEnabled();
   const programs = await listPrograms(env.OAUTH_PROVIDER, user.userId);
-  const view = { login: user.login, csrf, canPublish, canComment, prefs, saved, programs };
-  return page("Conexões", connectionsPage(view));
+  return connectionsPage({ login: user.login, csrf, canPublish, canComment, prefs, saved, programs });
 }
 
 async function verifiedPostUser(request: Request, env: WebEnv): Promise<{ user: Session; form: FormData } | null> {
@@ -329,14 +254,54 @@ async function removeProgram(request: Request, env: WebEnv): Promise<Response> {
   return redirect(`${env.PUBLIC_URL}/conexoes`);
 }
 
-async function enablePublishing(request: Request, env: WebEnv): Promise<Response> {
-  if (!(await verifiedPostUser(request, env))) return new Response("Recusado", { status: 403 });
-  return startWebLogin(env, ZERNIO_WRITE_SCOPES);
+const ACCESS_LEVELS = [ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES, ZERNIO_COMMENT_SCOPES];
+
+function chosenScope(form: FormData) {
+  if (form.get("comentarios") === "on") return ZERNIO_COMMENT_SCOPES;
+  return form.get("publicacao") === "on" ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
 }
 
-async function enableComments(request: Request, env: WebEnv): Promise<Response> {
-  if (!(await verifiedPostUser(request, env))) return new Response("Recusado", { status: 403 });
-  return startWebLogin(env, ZERNIO_COMMENT_SCOPES);
+async function enabledScope(connections: DurableObjectStub<Connections>) {
+  if (await connections.commentsEnabled()) return ZERNIO_COMMENT_SCOPES;
+  return (await connections.publishingEnabled()) ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
+}
+
+/** O que um novo login pediria: vale mesmo quando o token já morreu. */
+async function intendedScope(connections: DurableObjectStub<Connections>) {
+  if (await connections.wantsComments()) return ZERNIO_COMMENT_SCOPES;
+  return (await connections.wantsPublishing()) ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
+}
+
+/** Uma ida só ao Zernio, com tudo o que foi escolhido. */
+async function savePermissions(request: Request, env: WebEnv): Promise<Response> {
+  const verified = await verifiedPostUser(request, env);
+  if (!verified) return new Response("Recusado", { status: 403 });
+  const connections = connectionsOf(env, verified.user.userId);
+  const rank = (scope: string) => ACCESS_LEVELS.indexOf(scope);
+  const wanted = chosenScope(verified.form);
+  const enabled = await enabledScope(connections);
+  const intended = await intendedScope(connections);
+  if (wanted === enabled && wanted === intended) return redirect(`${env.PUBLIC_URL}/conexoes`);
+  if (rank(wanted) < Math.max(rank(enabled), rank(intended))) return reduceAccess(env, connections, wanted);
+  return startWebLogin(env, wanted);
+}
+
+/** Reduzir revoga o acesso antes (vale mesmo se a pessoa desistir no Zernio) e pede só o que ficou. */
+async function reduceAccess(env: WebEnv, connections: DurableObjectStub<Connections>, wanted: string) {
+  const scheduled = wanted === ZERNIO_SCOPES ? await scheduledWarning(connections) : "";
+  await connections.disconnect();
+  // um login iniciado no mesmo milissegundo da desconexão seria tratado como anterior a ela
+  const login = await startWebLogin(env, wanted, Date.now() + 1);
+  const headers = new Headers(login.headers);
+  const location = headers.get("Location") ?? "";
+  headers.delete("Location");
+  return page(
+    "Confirme o novo acesso",
+    `<p>O acesso anterior foi apagado daqui e pedimos ao Zernio para revogá-lo.
+Para conferir, veja os apps conectados nas configurações do Zernio.</p>
+<p><a href="${escapeHtml(location)}">Confirmar no Zernio o que ficou</a>.</p>${scheduled}`,
+    headers,
+  );
 }
 
 /** Revogar a permissão não tira nada da fila do Zernio: quem tem agendamento precisa saber. */
@@ -347,21 +312,6 @@ async function scheduledWarning(connections: DurableObjectStub<Connections>): Pr
   if (!count) return "";
   return `<p><strong>Atenção:</strong> ${count} post(s) agendado(s) continuam na fila do Zernio e vão sair.
 Para cancelar, apague no painel do Zernio ou reative a publicação e peça o cancelamento.</p>`;
-}
-
-async function disablePublishing(request: Request, env: WebEnv): Promise<Response> {
-  const verified = await verifiedPostUser(request, env);
-  if (!verified) return new Response("Recusado", { status: 403 });
-  const connections = connectionsOf(env, verified.user.userId);
-  const scheduled = await scheduledWarning(connections);
-  await connections.disconnect();
-  const headers = new Headers({ "Set-Cookie": cookie(SESSION, "", 0) });
-  return page(
-    "Publicação desativada",
-    `<p>Permissão de escrita revogada. <a href="/conexoes">Entrar de novo só com leitura</a>.</p>
-<p>Para conferir, veja os apps conectados nas configurações do Zernio.</p>${scheduled}`,
-    headers,
-  );
 }
 
 async function disconnect(request: Request, env: WebEnv): Promise<Response> {

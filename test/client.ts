@@ -43,13 +43,15 @@ export async function connect(answer: Answer | null = APPROVE) {
 
 export const textOf = (result: Result) => result.content[0]?.text ?? "";
 
-async function enable(path: string) {
+async function enable(choice: Record<string, string>) {
   const { session, csrf } = await webLogin();
-  const start = await call(path, form({ csrf }, session));
-  const state = locationOf(start).searchParams.get("state");
-  const back = await call(`/callback?code=zer-code&state=${state}`, { headers: { Cookie: cookiesOf(start) } });
-  return { session: cookiesOf(back), csrf };
+  const start = await call("/conexoes/permissoes", form({ csrf, ...choice }, session));
+  return { session: cookiesOf(await finishLogin(start, locationOf(start))), csrf };
 }
 
-export const enableWrite = () => enable("/conexoes/publicacao/ativar");
-export const enableComments = () => enable("/conexoes/comentarios/ativar");
+/** A volta do Zernio para o /callback, com o cookie do login iniciado. */
+export const finishLogin = (start: Response, to: URL) =>
+  call(`/callback?code=zer-code&state=${to.searchParams.get("state")}`, { headers: { Cookie: cookiesOf(start) } });
+
+export const enableWrite = () => enable({ publicacao: "on" });
+export const enableComments = () => enable({ publicacao: "on", comentarios: "on" });

@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../src/zernio/oauth";
-import { type Answer, APPROVE, connect, enableWrite, forms, textOf } from "./client";
+import { type Answer, APPROVE, connect, enableComments, enableWrite, finishLogin, forms, textOf } from "./client";
 import { COMPANY_MENTION, publishing, URN } from "./fake-zernio-publish";
 import { call, claudeToken, form, locationOf, loginAsClaude, PABLO, seen, stubOf, toolText, webLogin } from "./harness";
 
@@ -199,7 +199,7 @@ describe("permissão de publicar", () => {
     expect(scopeOf(await call("/conexoes"))).toContain("posts:write");
     expect(await toolText(await claudeToken(), "conexoes")).toContain('"publicacao": "ativa"');
 
-    await call("/conexoes/publicacao/desativar", form({ csrf }, session));
+    await call("/conexoes/permissoes", form({ csrf }, session));
     expect(scopeOf(await call("/conexoes"))).not.toContain("posts:write");
   });
 
@@ -256,5 +256,48 @@ describe("permissão de publicar", () => {
     expect(await consent()).toContain("Se você ativar a publicação");
     await enableWrite();
     expect(await consent()).toContain("publicar, agendar, editar e apagar");
+  });
+});
+
+describe("tela de permissões", () => {
+  it("sobe numa ida só ao Zernio, desce revogando antes e não muda nada sem mudança", async () => {
+    const { session, csrf } = await webLogin();
+    const save = (choice: Record<string, string>) => call("/conexoes/permissoes", form({ csrf, ...choice }, session));
+    expect(locationOf(await save({})).pathname).toBe("/conexoes");
+    const up = locationOf(await save({ publicacao: "on", comentarios: "on" })).searchParams.get("scope");
+    expect(up).toContain("messaging:write");
+
+    await enableWrite();
+    seen.length = 0;
+    const down = await save({});
+    const link = /href="([^"]+)">Confirmar/.exec(await down.text())?.[1] ?? "";
+    expect(new URL(link.replaceAll("&#38;", "&")).searchParams.get("scope")).not.toContain("posts:write");
+    expect(seen.some((r) => r.url.includes("/revoke"))).toBe(true);
+  });
+
+  it("descer de comentários para publicação mantém só a publicação depois do retorno", async () => {
+    const first = await webLogin();
+    await enableComments();
+    const down = await call("/conexoes/permissoes", form({ csrf: first.csrf, publicacao: "on" }, first.session));
+    const html = await down.text();
+    const link = new URL((/href="([^"]+)">Confirmar/.exec(html)?.[1] ?? "").replaceAll("&#38;", "&"));
+    await finishLogin(down, link);
+    expect(await stubOf(PABLO).publishingEnabled()).toBe(true);
+    expect(await stubOf(PABLO).commentsEnabled()).toBe(false);
+  });
+
+  it("avisa sobre os agendados ao desligar a publicação", async () => {
+    const { session, csrf } = await enableWrite();
+    const { run, prepare } = await connect({ action: "accept", content: { decisao: "Agendar" } });
+    const agendar_para = new Date(Date.now() + 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 16);
+    const sent = await run("publicar_post", { rascunho: await prepare({ texto: "Depois", agendar_para }) });
+    expect(textOf(sent)).toContain("agendado");
+    const down = await call("/conexoes/permissoes", form({ csrf }, session));
+    expect(await down.text()).toContain("continuam na fila");
+  });
+
+  it("recusa sem o código contra CSRF", async () => {
+    const { session } = await webLogin();
+    expect((await call("/conexoes/permissoes", form({ csrf: "x" }, session))).status).toBe(403);
   });
 });

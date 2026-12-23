@@ -4,7 +4,7 @@ Perfil pessoal ou Page: texto, com imagens, documento ou vídeo, na hora ou agen
 
 ## Fluxo
 
-1. `/conexoes` → **Ativar publicação** (uma vez).
+1. `/conexoes` → **Publicações: Ler e publicar** → **Salvar e autorizar** (uma vez).
 2. `preparar_post`: resolve marcações, confere no Zernio (`POST /v2/posts/validations`) e grava o rascunho (7 dias).
 3. `publicar_post`: mostra o formulário (ou a prévia no chat) com conta, texto, primeiro comentário e avisos; só "Publicar" envia `POST /v2/posts`.
 4. `estado_da_publicacao`: lê `GET /v2/posts/{id}` e devolve estado e link.
@@ -74,7 +74,7 @@ Confirmado no Zernio real: editar o texto e apagar (post em Page). Logo depois d
 
 - `publico` e `paises_visiveis` só em Page. Os mínimos do LinkedIn (300) não dá para medir antes: vão como aviso. Ids de setor, função etc. são informados à mão (a busca exige permissão de anúncios).
 - `destinos` (até 5) publica o mesmo post no perfil e/ou em Pages. Conta como **uma** publicação no limite diário. Não entra na lista de métricas, e editar ou apagar essas cópias é direto no LinkedIn.
-- Comentários: botão **Ativar comentários** em `/conexoes` (acrescenta `messaging:read messaging:write`). Quem não ativa continua como antes. Comentários não são guardados. Em perfil pessoal, só funcionam em posts publicados pelo Zernio. Não dá para marcar em comentário. Se o Zernio falhar na resposta, repetir o mesmo texto em até 23 h usa a mesma chave.
+- Comentários: **Comentários e mensagens: Ler e responder** em `/conexoes` (acrescenta `messaging:read messaging:write`). Quem não ativa continua como antes. Comentários não são guardados. Em perfil pessoal, só funcionam em posts publicados pelo Zernio. Não dá para marcar em comentário. Se o Zernio falhar na resposta, repetir o mesmo texto em até 23 h usa a mesma chave.
 
 Não confirmado no Zernio real: nada desta seção, inclusive se o plano da conta libera comentários e se o mesmo texto em vários destinos passa pela checagem de duplicado.
 
@@ -92,10 +92,12 @@ Não confirmado no Zernio real: nada desta seção, inclusive se o plano da cont
 
 ## Testar (depende do dono)
 
-1. Em https://social-insight.SEU-SUBDOMINIO.workers.dev/conexoes, **Ativar publicação**.
+1. Em https://social-insight.SEU-SUBDOMINIO.workers.dev/conexoes, **Publicações: Ler e publicar** e **Salvar e autorizar**.
 2. No Claude Code do terminal: "prepare um post com o texto …" e depois "publique o rascunho". Leia o formulário e aprove um post que você queira no ar.
 3. "Qual o estado da publicação?" e abra o link.
 4. Depois do texto, teste um agendado para daqui a 15 minutos (e cancele outro), uma imagem e um PDF.
 5. Desativar em `/conexoes` se não for usar, e conferir os apps conectados no Zernio.
 
 O formulário depende de o programa mostrá-lo de verdade: um programa mal-intencionado poderia responder por você.
+
+Reduzir um acesso em `/conexoes` revoga a autorização atual antes de pedir a menor: a documentação do Zernio não diz que autorizar de novo com menos reduz a anterior.

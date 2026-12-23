@@ -12,10 +12,10 @@ export const ZERNIO_USERINFO_URL = `${ZERNIO_ISSUER}/api/oauth/userinfo`;
 
 // leitura padrão: sem posts:write nem qualquer outra permissão de escrita
 export const ZERNIO_SCOPES = "accounts:read analytics:read";
-// ativado só quando a pessoa clica em "Ativar publicação" em /conexoes
+// ativado só quando a pessoa escolhe "Ler e publicar" em /conexoes
 export const ZERNIO_WRITE_SCOPES = "accounts:read analytics:read posts:read posts:write";
 
-// ativado só quando a pessoa clica em "Ativar comentários": quem não usa não dá essa permissão
+// ativado só quando a pessoa escolhe "Ler e responder": quem não usa não dá essa permissão
 export const ZERNIO_COMMENT_SCOPES = `${ZERNIO_WRITE_SCOPES} messaging:read messaging:write`;
 
 /** Login que pede escrita (publicação, com ou sem comentários). */

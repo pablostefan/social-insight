@@ -42,7 +42,7 @@ O dono pediu. O `lnkd.in` responde 301 e o endereço do post já traz `share-<id
 
 - **Decisão:** implementar P3 (`ensaio_formulario`), P4 (`preparar_post`) e P5 (`publicar_post`, `estado_da_publicacao`) em `src/tools/publishing.ts` usando `@modelcontextprotocol/server` 2.6.0 (`createRequestStateCodec`, `inputRequired`, `inputResponse`, `acceptedContent`).
 - **Regras puras:** `src/domain/drafts.ts` centraliza limites (3.000 chars no LinkedIn, 4.000 na prévia do formulário com `⏎`, TTL de 7 dias, limite de 3 publicações/dia, `approvalHash` SHA-256 e `validateMentionUrl` de `docs/mencoes.md`).
-- **Autorização incremental:** mantido `ZERNIO_SCOPES` só leitura como padrão; adicionado `ZERNIO_WRITE_SCOPES` (`posts:read posts:write`) ativado só via botão em `/conexoes` (`POST /conexoes/publicacao/ativar`), com registro DCR separado por escopo em `Connections.register(scope)`.
+- **Autorização incremental:** mantido `ZERNIO_SCOPES` só leitura como padrão; adicionado `ZERNIO_WRITE_SCOPES` (`posts:read posts:write`) ativado só via botão em `/conexoes` (desde a tela nova, `POST /conexoes/permissoes`), com registro DCR separado por escopo em `Connections.register(scope)`.
 - **Segurança contra publicação duplicada:** uso único de aprovação (`consumeApproval`), `Idempotency-Key` por rascunho no `POST /v2/posts` e máquina de estados `pendente → enviando → publicado / incerto` (estado `incerto` bloqueia reenvio).
 - **Ajustes `[avaliar]` da P2 resolvidos:** limites de preferências exportados de `src/domain/preferences.ts` e validação antecipada com `mergePreferences` antes da chamada RPC ao Durable Object.
 - **Pendências registradas:** testes reais, deploy, débitos de produto e P6 registrados à parte. — Antigravity
