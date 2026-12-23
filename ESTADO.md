@@ -121,6 +121,10 @@ Commit local, sem push; deploy aguardando o dono. Motivo da falha, Page e texto 
 Testes reais na Page: publicar, editar e apagar funcionaram (confirmado pelo dono).
 Programa com formulário precisa usá-lo: o chat só vale se o formulário voltar cancelado em menos de 2 s (aproximação, `docs/publicacao.md`).
 
+## Page, interações e resposta automática (2026-12-23)
+
+Branch `claude/linkedin-page-interacoes`, só local, só Zernio simulado. `docs/pagina-e-interacoes.md`.
+
 ## Próximo passo
 
 Dono aprovar o deploy das correções; depois, testes reais que faltam (perfil, agendado, arquivos, comentários).

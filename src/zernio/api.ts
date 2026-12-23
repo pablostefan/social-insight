@@ -7,6 +7,7 @@ const MAX_PAGES = 5;
 
 /** O que fazer em cada recusa conhecida. */
 const NEXT_STEP: Record<string, string> = {
+  linkedin_reconnect_required: "Reconecte a conta do LinkedIn no Zernio para dar essa permissão.",
   duplicate_content: "Mude o texto: o mesmo conteúdo já foi enviado nas últimas 24 h.",
   linkedin_mentions_invalid: "Confira os links das marcações ou tire o @[...].",
   linkedin_mentions_limit_exceeded: "Use no máximo 10 marcações.",
@@ -20,6 +21,9 @@ const NEXT_STEP: Record<string, string> = {
 /** Mensagem que pode ir direto para o modelo: não leva token nem corpo de resposta. */
 export class ZernioError extends Error {}
 
+export type Destination = { id: string; name: string; urn?: string; isDefault?: boolean };
+export type LinkedInAccount = { id: string; name: string; profileId?: string };
+
 export type MetricRow = { date: string | null; metrics: Record<string, number | null> };
 type Page<T> = {
   data: T[];
@@ -27,7 +31,14 @@ type Page<T> = {
   meta?: { unavailableMetrics?: { metric: string }[] };
 };
 type ErrorBody = { error?: { code?: string; param?: string } };
-type Account = { id: string; displayName?: string; username?: string; isActive?: boolean; isEnabled?: boolean };
+type Account = {
+  id: string;
+  profileId?: string;
+  displayName?: string;
+  username?: string;
+  isActive?: boolean;
+  isEnabled?: boolean;
+};
 export type Metrics = { rows: MetricRow[]; unavailable: string[] };
 export const ACCOUNT_METRICS = "impressions,reach,reactions,comments,shares,saves,sends";
 
@@ -67,14 +78,58 @@ export class ZernioApi {
     return next ? `${base} ${next}` : base;
   }
 
-  /** Vale a primeira conta ativa; `others` diz quantas ficaram de fora. */
-  async linkedInAccount(): Promise<{ id: string; name: string; others: number }> {
+  async linkedInAccounts(): Promise<LinkedInAccount[]> {
     const body = await this.get<Page<Account>>("/accounts", { platform: "linkedin" });
-    const active = body.data.filter((a) => a.isActive !== false && a.isEnabled !== false);
-    const [account] = active;
+    return body.data
+      .filter((a) => a.isActive !== false && a.isEnabled !== false)
+      .map((a) => ({ id: a.id, name: a.displayName || a.username || a.id, profileId: a.profileId }));
+  }
+
+  /** A conta do perfil: a primeira ativa que não seja uma Page. `others` diz quantas ficaram de fora. */
+  async linkedInAccount(): Promise<LinkedInAccount & { others: number }> {
+    const active = await this.linkedInAccounts();
+    let [account] = active;
+    if (active.length > 1) account = (await this.firstMember(active)) ?? account;
     if (!account) throw new ZernioError("Nenhuma conta do LinkedIn ativa no Zernio.");
-    const name = account.displayName || account.username || account.id;
-    return { id: account.id, name, others: active.length - 1 };
+    return { ...account, others: active.length - 1 };
+  }
+
+  private async firstMember(accounts: LinkedInAccount[]) {
+    for (const account of accounts) if (!(await this.defaultPage(account.id))) return account;
+  }
+
+  /** A Page em que a conta publica por padrão; `undefined` numa conta de perfil. */
+  async defaultPage(accountId: string): Promise<Destination | undefined> {
+    const fallback = (await this.linkedInDestinations(accountId)).find((d) => d.isDefault);
+    return fallback?.urn?.startsWith("urn:li:organization:") ? fallback : undefined;
+  }
+
+  /** Métricas, público e reações de Page só existem numa conta do Zernio conectada como a Page. */
+  async pageAccount(page: string): Promise<LinkedInAccount> {
+    for (const account of await this.linkedInAccounts())
+      if ((await this.defaultPage(account.id))?.urn === `urn:li:organization:${page}`) return account;
+    throw new ZernioError(
+      `Nenhuma conta do Zernio está conectada como a Page ${page}. No Zernio, crie outro perfil e conecte ` +
+        "o LinkedIn nele escolhendo a Page (a conta do perfil pessoal continua como está).",
+    );
+  }
+
+  /** Onde a conta pode publicar: o perfil e as Pages, com o destino padrão marcado. */
+  async linkedInDestinations(accountId: string): Promise<Destination[]> {
+    const path = `/accounts/${encodeURIComponent(accountId)}/destinations`;
+    const all: Destination[] = [];
+    let cursor: string | undefined;
+    // a lista é paginada; poucas voltas bastam para as Pages de uma pessoa
+    for (let turn = 0; turn < 10; turn++) {
+      const body = await this.get<{ data: Destination[]; pagination?: { hasMore?: boolean; nextCursor?: string } }>(
+        path,
+        cursor ? { cursor } : {},
+      );
+      all.push(...body.data);
+      cursor = body.pagination?.hasMore ? body.pagination.nextCursor : undefined;
+      if (!cursor) break;
+    }
+    return all;
   }
 
   async linkedInAccountId(): Promise<string> {

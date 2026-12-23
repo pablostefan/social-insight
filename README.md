@@ -8,7 +8,7 @@ MCP (Model Context Protocol) é o padrão que deixa programas como Claude, Codex
 
 - **Métricas:** resumo de um período, série diária, seguidores e desempenho de posts. Os números são lidos na hora; o servidor não guarda métricas.
 - **Publicação (opcional):** texto, com marcações e primeiro comentário, mais imagens, um PDF ou um vídeo. Só funciona depois que você ativa, e cada post pede a sua aprovação num formulário (quem roda o próprio servidor pode ligar a [aprovação pelo chat](docs/publicacao.md), menos segura, que vem desligada).
-- **Também:** Word e PowerPoint, capa de vídeo, enquete, repost, Page (com público e países), vários destinos, tentar de novo, editar e apagar (com limite diário), importar post antigo, `quando_postar` e, com permissão opcional, comentários.
+- **Também:** Word e PowerPoint, capa de vídeo, enquete, repost, Page (com público e países), vários destinos, tentar de novo, editar e apagar (com limite diário), importar post antigo, `quando_postar` e, com permissão opcional, comentários, curtidas e resposta automática. Para Page: métricas, público e reações ([detalhes](docs/pagina-e-interacoes.md)).
 - **Agendamento:** publica no horário de Brasília que você marcar; alterar e cancelar também pedem aprovação.
 - **Plugin:** instala o servidor e duas skills no Claude Code, no Codex ou no Antigravity ([como](plugin/README.md)).
 

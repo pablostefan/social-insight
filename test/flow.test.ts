@@ -85,6 +85,17 @@ describe("login do Claude no nosso servidor", () => {
       "quando_postar",
       "listar_comentarios",
       "comentar",
+      "curtir",
+      "apagar_comentario",
+      "listar_respostas_automaticas",
+      "criar_resposta_automatica",
+      "alterar_resposta_automatica",
+      "pausar_resposta_automatica",
+      "apagar_resposta_automatica",
+      "metricas_da_pagina",
+      "publico_da_pagina",
+      "ver_reacoes",
+      "seguidores_de_empresa",
     ]);
     expect(await toolText(token, "conexoes")).toContain('"usuario": "tester"');
   });

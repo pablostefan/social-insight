@@ -2,11 +2,14 @@ import { createMcpHandler, createRequestStateCodec, McpServer } from "@modelcont
 import { ELICIT_TTL_SECONDS } from "../domain/drafts";
 import type { Env, Props } from "../env";
 import type { ElicitationState } from "./approval";
+import { registerAutoReply } from "./auto-reply";
 import { registerComments } from "./comments";
 import { registerConexoes } from "./conexoes";
+import { registerEngagement } from "./engagement";
 import { registerImport } from "./import";
 import { registerLinkUpload } from "./link-upload";
 import { registerMedia } from "./media";
+import { registerPage } from "./page";
 import { registerPeriod } from "./period";
 import { registerPosts } from "./posts";
 import { registerPreferences } from "./preferences";
@@ -41,6 +44,9 @@ export function buildServer(env: Env, props: Props, era: "legacy" | "modern" = "
   registerImport(server, context);
   registerTiming(server, context);
   registerComments(server, context, props, { era, codec });
+  registerEngagement(server, context, props, { era, codec });
+  registerAutoReply(server, context, props, { era, codec });
+  registerPage(server, context);
   return server;
 }
 

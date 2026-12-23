@@ -66,8 +66,34 @@ const CONTRACT: Record<string, { params: string[]; metrics: string[] }> = {
     metrics: ["followers", "followersGrowth"],
   },
   "/v2/metrics/insights": {
-    params: ["accountId", "fromDate", "toDate", "metrics", "granularity", "platformPostId", "cursor"],
-    metrics: ["impressions", "reach", "reactions", "comments", "shares", "saves", "sends"],
+    params: [
+      "accountId",
+      "fromDate",
+      "toDate",
+      "metrics",
+      "granularity",
+      "platformPostId",
+      "cursor",
+      "groupBy",
+      "breakdown",
+    ],
+    metrics: [
+      "impressions",
+      "unique_impressions",
+      "clicks",
+      "likes",
+      "reach",
+      "reactions",
+      "comments",
+      "shares",
+      "saves",
+      "sends",
+      "engagement_rate",
+      "organic_followers_gained",
+      "paid_followers_gained",
+      "page_views_total",
+      "follower_demographics",
+    ],
   },
 };
 
@@ -109,8 +135,11 @@ function fakeZernioApi(url: URL, method: string, body: string, request: Request)
   const param = refused(url);
   if (param) return Response.json({ error: { code: "invalid_field_value", param } }, { status: 400 });
   const q = url.searchParams;
-  if (url.pathname === "/v2/accounts")
-    return rows([{ id: "conta-1", displayName: "Conta de Teste", username: "teste", isActive: true, isEnabled: true }]);
+  if (url.pathname === "/v2/accounts") {
+    const personal = { id: "conta-1", profileId: "prof-1", displayName: "Conta de Teste", isActive: true };
+    const page = { id: "conta-page", profileId: "prof-2", displayName: "Page de Teste", isActive: true };
+    return rows(publishing.pageAccount ? [page, personal] : [personal]);
+  }
   if (url.pathname === "/v2/metrics/accounts") return fakeFollowers(q);
   const postId = q.get("platformPostId");
   if (postId) {

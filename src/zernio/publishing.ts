@@ -7,8 +7,6 @@ import { BASE, TIMEOUT_MS, ZernioApi, ZernioError } from "./api";
 /** O Zernio recusou antes de salvar qualquer coisa: dá para corrigir e tentar de novo. */
 export class ZernioRejected extends ZernioError {}
 
-export type Destination = { id: string; name: string; urn?: string; isDefault?: boolean };
-
 export type PostContent = PostOptions & {
   accountId: string;
   text: string;
@@ -147,24 +145,6 @@ export class ZernioPublishing extends ZernioApi {
     const all = post.platforms ?? [];
     const mine = all.filter((leg) => leg.accountId === accountId);
     return mine.length ? mine : all.slice(0, 1);
-  }
-
-  /** Onde a conta pode publicar: o perfil e as Pages, com o destino padrão marcado. */
-  async linkedInDestinations(accountId: string): Promise<Destination[]> {
-    const path = `/accounts/${encodeURIComponent(accountId)}/destinations`;
-    const all: Destination[] = [];
-    let cursor: string | undefined;
-    // a lista é paginada; poucas voltas bastam para as Pages de uma pessoa
-    for (let turn = 0; turn < 10; turn++) {
-      const body = await this.get<{ data: Destination[]; pagination?: { hasMore?: boolean; nextCursor?: string } }>(
-        path,
-        cursor ? { cursor } : {},
-      );
-      all.push(...body.data);
-      cursor = body.pagination?.hasMore ? body.pagination.nextCursor : undefined;
-      if (!cursor) break;
-    }
-    return all;
   }
 
   /** Page que a conta administra, pelo número dela. */

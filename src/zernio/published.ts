@@ -46,7 +46,13 @@ export type Comment = {
 export type Comments = { data: Comment[]; pagination?: { hasMore?: boolean; nextCursor?: string | null } };
 type Posts = { data: ZernioPost[]; pagination?: { hasMore?: boolean; nextCursor?: string | null } };
 
-export type NewComment = { accountId: string; postId: string; text: string; commentId?: string };
+export type NewComment = {
+  accountId: string;
+  postId: string;
+  text: string;
+  commentId?: string;
+  mentionAuthor?: boolean;
+};
 
 const id = encodeURIComponent;
 
@@ -97,9 +103,18 @@ export class ZernioPublished extends ZernioPublishing {
   }
 
   /** Sem `commentId`, comenta no post; com ele, responde naquele comentário. */
-  async comment({ accountId, postId, text, commentId }: NewComment, idempotencyKey: string): Promise<void> {
+  async comment(
+    { accountId, postId, text, commentId, mentionAuthor }: NewComment,
+    idempotencyKey: string,
+  ): Promise<void> {
     const headers = { "Idempotency-Key": idempotencyKey };
-    if (commentId) await this.write("POST", `/comments/${id(commentId)}/replies`, { text }, headers);
+    if (commentId)
+      await this.write(
+        "POST",
+        `/comments/${id(commentId)}/replies`,
+        { text, ...(mentionAuthor && { mentionAuthor }) },
+        headers,
+      );
     else await this.write("POST", "/comments", { accountId, postId, text }, headers);
   }
 
