@@ -73,6 +73,10 @@ describe("login do Claude no nosso servidor", () => {
       "preparar_post",
       "publicar_post",
       "estado_da_publicacao",
+      "listar_agendados",
+      "alterar_agendamento",
+      "cancelar_agendamento",
+      "enviar_midia",
     ]);
     expect(await toolText(token, "conexoes")).toContain('"usuario": "tester"');
   });

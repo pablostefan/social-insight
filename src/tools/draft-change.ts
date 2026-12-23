@@ -1,0 +1,105 @@
+/** Alterar e cancelar um post que já está na fila do Zernio. */
+import { type Draft, formatApprovalMessage, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
+import { CHANGE_LOCK_MS, parseSchedule } from "../domain/schedule";
+import { ZernioError } from "../zernio/api";
+import { ZernioRejected } from "../zernio/publishing";
+import { loadMedia } from "./draft-media";
+import { checkWithZernio, type DraftInput, documentTitle, writtenContent } from "./draft-prepare";
+import { draftStatus } from "./draft-send";
+import { type Context, fail, zernioPublishing } from "./shared";
+
+export async function scheduledDraft(context: Context, id: string): Promise<Draft> {
+  if (!(await context.connections.publishingEnabled()))
+    throw new ZernioError(`Publicação desativada. Ative em ${context.env.PUBLIC_URL}/conexoes`);
+  const draft = await context.connections.getDraft(id);
+  if (draft?.status !== "agendado" || !draft.postId || draft.scheduledFor === undefined)
+    throw new RangeError("Não há post agendado com este identificador. Veja listar_agendados.");
+  if (draft.scheduledFor - Date.now() < CHANGE_LOCK_MS)
+    throw new RangeError("Falta menos de 2 minutos ou já passou: o post pode estar saindo. Consulte o estado.");
+  return draft;
+}
+
+export type Change = Partial<DraftInput>;
+
+async function newText(context: Context, draft: Draft, change: Change) {
+  if (change.texto === undefined && change.primeiro_comentario === undefined) return {};
+  const api = await zernioPublishing(context);
+  // o que não mudou já está resolvido (marcações inclusive): não passa de novo pela conferência
+  const content = await writtenContent(api, draft.accountId, change.texto ?? "-", change.primeiro_comentario);
+  return {
+    ...(change.texto !== undefined && { text: content.text, preview: content.preview }),
+    ...(change.primeiro_comentario !== undefined && {
+      firstComment: content.firstComment,
+      commentPreview: content.commentPreview,
+    }),
+    warnings: content.warnings,
+  };
+}
+
+async function newMedia(context: Context, draft: Draft, change: Change) {
+  if (!change.midia && change.titulo_documento === undefined) return {};
+  const media = change.midia ? await loadMedia(context, await zernioPublishing(context), change.midia) : draft.media;
+  return { media, documentTitle: documentTitle(media, change.titulo_documento ?? draft.documentTitle) };
+}
+
+/** O rascunho como ficaria, já conferido no Zernio. Nada é alterado aqui. */
+export async function proposeChange(context: Context, draft: Draft, change: Change): Promise<Draft> {
+  if (Object.values(change).every((value) => value === undefined)) throw new RangeError("Diga o que mudar.");
+  const next: Draft = {
+    ...draft,
+    warnings: [],
+    ...(await newText(context, draft, change)),
+    ...(await newMedia(context, draft, change)),
+    ...(change.agendar_para !== undefined && { scheduledFor: parseSchedule(change.agendar_para, Date.now()) }),
+  };
+  // arquivos que não mudam já foram conferidos, e o endereço do envio pode ter expirado
+  const check = change.midia ? next : { ...next, media: undefined };
+  next.warnings.push(...(await checkWithZernio(await zernioPublishing(context), check)));
+  return next;
+}
+
+export const cancelMessage = (draft: Draft) =>
+  formatApprovalMessage({
+    action: "CANCELAR o agendamento deste post",
+    account: draft.accountName,
+    text: draft.preview,
+    comment: draft.commentPreview,
+    warnings: [],
+    scheduledFor: draft.scheduledFor,
+    media: draft.media,
+  });
+
+/** Mudar de dia troca a vaga do limite diário: reserva a nova antes de soltar a antiga. */
+export async function applyChange(context: Context, current: Draft, next: Draft, replaceMedia: boolean) {
+  const day = utcDayKey(next.scheduledFor ?? Date.now());
+  const moved = day !== current.publishDay;
+  if (moved && !(await context.connections.reservePublish(day)))
+    return fail(`Limite diário de ${MAX_PUBLISH_PER_DAY} publicações atingido em ${day}.`);
+  try {
+    await (await zernioPublishing(context)).updatePost(current.postId ?? "", next, replaceMedia);
+  } catch (error) {
+    if (moved) await context.connections.releasePublish(day);
+    if (!(error instanceof ZernioError)) throw error;
+    if (error instanceof ZernioRejected) return fail(`O Zernio recusou e nada mudou. ${error.message}`);
+    const lastError = "Não sei se a alteração foi aplicada: repita a alteração ou cancele o agendamento.";
+    await context.connections.updateDraft(current.id, { lastError });
+    return fail(`${error.message} ${lastError}`);
+  }
+  if (moved && current.publishDay) await context.connections.releasePublish(current.publishDay);
+  const saved = await context.connections.updateDraft(current.id, { ...next, publishDay: day, lastError: undefined });
+  return draftStatus(saved ?? next);
+}
+
+export async function cancelPost(context: Context, draft: Draft) {
+  try {
+    await (await zernioPublishing(context)).deletePost(draft.postId ?? "");
+  } catch (error) {
+    if (!(error instanceof ZernioError)) throw error;
+    const hint = "Consulte estado_da_publicacao e, se continuar agendado, cancele de novo.";
+    // 404: um cancelamento anterior já apagou
+    if (!error.message.includes("404")) return fail(`${error.message} ${hint}`);
+  }
+  if (draft.publishDay) await context.connections.releasePublish(draft.publishDay);
+  const next = await context.connections.updateDraft(draft.id, { status: "cancelado", lastError: undefined });
+  return draftStatus(next ?? draft);
+}

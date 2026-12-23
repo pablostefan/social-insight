@@ -1,62 +1,46 @@
-import {
-  acceptedContent,
-  inputRequired,
-  inputResponse,
-  type McpServer,
-  type RequestStateCodec,
-} from "@modelcontextprotocol/server";
+import { acceptedContent, inputResponse, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   approvalHash,
   canSend,
   type Draft,
+  draftHash,
   formatApprovalMessage,
   MAX_COMMENT_LENGTH,
   MAX_POST_LENGTH,
   validateDraftText,
 } from "../domain/drafts";
+import { MAX_DOCUMENT_TITLE, MAX_IMAGES } from "../domain/media";
+import { formatSchedule } from "../domain/schedule";
 import type { Props } from "../env";
+import {
+  answered,
+  askApproval,
+  canElicit,
+  choice,
+  confirm,
+  type ElicitationState,
+  type PublishingOptions,
+  type ToolReq,
+} from "./approval";
+import { assertSameFiles } from "./draft-media";
 import { approvalMessage, checkWithZernio, prepareDraft } from "./draft-prepare";
 import { draftStatus, submitDraft, trackDraft } from "./draft-send";
 import { type Context, fail, guard, ok, READ_ONLY, zernioPublishing } from "./shared";
 
-export type ElicitationState = { id: string; userId: string; hash: string; draftId?: string };
-export type PublishingOptions = {
-  era: "legacy" | "modern";
-  codec: RequestStateCodec<ElicitationState>;
+const PUBLISH = choice("Publicar", "Não publicar", "Publicar este post?");
+const SCHEDULE = choice("Agendar", "Não agendar", "Agendar este post?");
+
+export const MEDIA_INPUT = z
+  .array(z.object({ id: z.string().min(1).max(100), descricao: z.string().max(1000).optional() }))
+  .max(MAX_IMAGES);
+
+export const DRAFT_FIELDS = {
+  primeiro_comentario: z.string().max(MAX_COMMENT_LENGTH).optional(),
+  midia: MEDIA_INPUT.optional(),
+  titulo_documento: z.string().max(MAX_DOCUMENT_TITLE).optional(),
+  agendar_para: z.string().max(40).optional(),
 };
-
-const DECISION_SCHEMA = z.object({
-  decisao: z.enum(["Publicar", "Não publicar"]).describe("Publicar este texto?"),
-});
-
-type ToolReq = {
-  mcpReq: {
-    envelope?: Record<string, unknown>;
-    inputResponses?: Record<string, unknown>;
-    requestState: <T = unknown>() => T | undefined;
-  };
-};
-
-function canElicit(ctx: ToolReq, era: "legacy" | "modern"): boolean {
-  if (era !== "modern") return false;
-  const caps = ctx.mcpReq.envelope?.["io.modelcontextprotocol/clientCapabilities"] as
-    | { elicitation?: unknown }
-    | undefined;
-  return Boolean(caps?.elicitation);
-}
-
-async function askApproval(codec: RequestStateCodec<ElicitationState>, message: string, state: ElicitationState) {
-  return inputRequired({
-    inputRequests: {
-      aprovacao: inputRequired.elicit({
-        message,
-        requestedSchema: DECISION_SCHEMA,
-      }),
-    },
-    requestState: await codec.mint(state),
-  });
-}
 
 function registerEnsaio(server: McpServer, context: Context, props: Props, opts: PublishingOptions) {
   server.registerTool(
@@ -76,14 +60,15 @@ function registerEnsaio(server: McpServer, context: Context, props: Props, opts:
           if (!canElicit(ctx as unknown as ToolReq, opts.era))
             return ok({ suportado: false, era: opts.era, publicou: false, motivo: "Cliente sem elicitation." });
           const message = formatApprovalMessage({ account: "ensaio", text: clean, warnings: [] });
-          return askApproval(opts.codec, message, { id: crypto.randomUUID(), userId: props.userId, hash });
+          const state = { id: crypto.randomUUID(), userId: props.userId, hash };
+          return askApproval(opts.codec, message, state, PUBLISH.schema);
         }
         const state = ctx.mcpReq.requestState<ElicitationState>();
         if (!state || state.userId !== props.userId || state.hash !== hash)
           return fail("Estado da aprovação inválido ou alterado.");
         if (!(await context.connections.consumeApproval(state.id)))
           return fail("Esta aprovação de ensaio já foi utilizada.");
-        const accepted = acceptedContent(ctx.mcpReq.inputResponses, "aprovacao", DECISION_SCHEMA);
+        const accepted = acceptedContent(ctx.mcpReq.inputResponses, "aprovacao", PUBLISH.schema);
         const aprovado = view.kind === "elicit" && view.action === "accept" && accepted?.decisao === "Publicar";
         return ok({
           suportado: true,
@@ -101,12 +86,11 @@ function registerPreparar(server: McpServer, context: Context) {
     {
       title: "Preparar rascunho",
       description:
-        "Confere e salva um rascunho de post de texto (expira em 7 dias). Não publica nada. " +
-        "Para marcar, escreva @[link do perfil ou da empresa no LinkedIn].",
-      inputSchema: z.object({
-        texto: z.string().max(MAX_POST_LENGTH),
-        primeiro_comentario: z.string().max(MAX_COMMENT_LENGTH).optional(),
-      }),
+        "Confere e salva um rascunho de post (expira em 7 dias). Não publica nada. " +
+        "Para marcar, escreva @[link do perfil ou da empresa no LinkedIn]. " +
+        "Arquivos: ids de enviar_midia (imagens, ou um vídeo, ou um PDF). " +
+        "Para agendar, agendar_para em horário de Brasília (AAAA-MM-DDTHH:MM).",
+      inputSchema: z.object({ texto: z.string().max(MAX_POST_LENGTH), ...DRAFT_FIELDS }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (input) =>
@@ -119,6 +103,8 @@ function registerPreparar(server: McpServer, context: Context) {
             status: draft.status,
             previa: draft.preview,
             primeiroComentario: draft.commentPreview ?? null,
+            arquivos: (draft.media ?? []).map((m) => m.name),
+            agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor),
             avisos: draft.warnings,
             expiraEm: new Date(draft.expiresAt).toISOString(),
           },
@@ -140,26 +126,6 @@ async function loadPublishableDraft(context: Context, draftId: string) {
   return { draft };
 }
 
-async function handlePublishResponse(
-  context: Context,
-  props: Props,
-  draft: Draft,
-  hash: string,
-  ctx: ToolReq,
-  view: ReturnType<typeof inputResponse>,
-) {
-  const state = ctx.mcpReq.requestState<ElicitationState>();
-  if (!state || state.userId !== props.userId || state.draftId !== draft.id || state.hash !== hash)
-    return fail("Aprovação inválida ou não corresponde a este rascunho.");
-  const accepted = acceptedContent(ctx.mcpReq.inputResponses, "aprovacao", DECISION_SCHEMA);
-  const action = view.kind === "elicit" ? view.action : view.kind;
-  if (action !== "accept" || accepted?.decisao !== "Publicar")
-    return ok({ publicado: false, acao: action, motivo: "não aprovado no formulário" });
-  if (!(await context.connections.consumeApproval(state.id)))
-    return fail("Aprovação já utilizada. Inicie uma nova confirmação.");
-  return submitDraft(context, draft);
-}
-
 /** Rascunho criado antes de ativar a publicação ainda não passou pelo Zernio. */
 async function ensureValidated(context: Context, draft: Draft): Promise<Draft> {
   if (draft.validated) return draft;
@@ -172,8 +138,9 @@ function registerPublicar(server: McpServer, context: Context, props: Props, opt
   server.registerTool(
     "publicar_post",
     {
-      title: "Publicar rascunho",
-      description: "Pede confirmação em formulário (elicitation) com o texto exato e publica o rascunho aprovado.",
+      title: "Publicar ou agendar rascunho",
+      description:
+        "Pede confirmação em formulário (elicitation) com o conteúdo exato e publica, ou agenda, o rascunho aprovado.",
       inputSchema: z.object({ rascunho: z.string().min(1).max(100) }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
@@ -182,20 +149,25 @@ function registerPublicar(server: McpServer, context: Context, props: Props, opt
         const loaded = await loadPublishableDraft(context, rascunho);
         if (loaded.error) return loaded.error;
         if (loaded.done) return loaded.done;
-        const view = inputResponse(ctx.mcpReq.inputResponses, "aprovacao");
-        const hashOf = (d: Draft) => approvalHash(d.accountId, d.text, d.firstComment);
-        if (view.kind !== "missing") {
-          const hash = await hashOf(loaded.draft);
-          return handlePublishResponse(context, props, loaded.draft, hash, ctx as unknown as ToolReq, view);
-        }
-        if (!canElicit(ctx as unknown as ToolReq, opts.era))
-          return fail("Este programa não suporta formulário de aprovação (elicitation). Publicação bloqueada.");
-        const draft = await ensureValidated(context, loaded.draft);
-        return askApproval(opts.codec, approvalMessage(draft), {
-          id: crypto.randomUUID(),
-          userId: props.userId,
+        const request = ctx as unknown as ToolReq;
+        // o Zernio só confere o conteúdo antes de mostrar o formulário
+        const draft =
+          answered(request) || !canElicit(request, opts.era)
+            ? loaded.draft
+            : await ensureValidated(context, loaded.draft);
+        return confirm({
+          context,
+          props,
+          opts,
+          ctx,
           draftId: draft.id,
-          hash: await hashOf(draft),
+          hash: await draftHash(draft, "publicar"),
+          choice: draft.scheduledFor === undefined ? PUBLISH : SCHEDULE,
+          message: () => approvalMessage(draft),
+          run: async () => {
+            await assertSameFiles(draft.media);
+            return submitDraft(context, draft);
+          },
         });
       }),
   );

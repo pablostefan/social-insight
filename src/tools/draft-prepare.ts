@@ -1,11 +1,20 @@
 /** Monta o rascunho: resolve marcações, confere no Zernio e só então grava. */
 import { DRAFT_TTL_MS, type Draft, formatApprovalMessage, validateComment, validateDraftText } from "../domain/drafts";
+import { MAX_DOCUMENT_TITLE, type Media } from "../domain/media";
 import { applyMentions, findMentions, type ResolvedMention, reservedCharacters } from "../domain/mentions";
+import { parseSchedule } from "../domain/schedule";
 import { ZernioError } from "../zernio/api";
 import type { ZernioPublishing } from "../zernio/publishing";
+import { loadMedia, type MediaInput } from "./draft-media";
 import { type Context, zernioPublishing } from "./shared";
 
-export type DraftInput = { texto: string; primeiro_comentario?: string };
+export type DraftInput = {
+  texto: string;
+  primeiro_comentario?: string;
+  midia?: MediaInput[];
+  titulo_documento?: string;
+  agendar_para?: string;
+};
 
 async function resolveMention(api: ZernioPublishing, accountId: string, token: string, url: string) {
   const found = await api.lookupProfile(accountId, url);
@@ -37,41 +46,75 @@ export async function checkWithZernio(api: ZernioPublishing, draft: Draft): Prom
   return describe("warning");
 }
 
-async function buildDraft(context: Context, input: DraftInput): Promise<{ draft: Draft; api: ZernioPublishing }> {
-  const text = validateDraftText(input.texto);
-  const comment = input.primeiro_comentario ? validateComment(input.primeiro_comentario) : undefined;
+/** Resolve marcações de texto e comentário juntos, para consultar cada perfil uma vez. */
+export async function writtenContent(api: ZernioPublishing, accountId: string, texto: string, comentario?: string) {
+  const text = validateDraftText(texto);
+  const comment = comentario ? validateComment(comentario) : undefined;
   const texts = comment ? [text, comment] : [text];
   texts.forEach(findMentions);
-  const api = await zernioPublishing(context);
-  const account = await api.linkedInAccount();
-  const mentions = await resolveAll(api, account.id, texts);
+  const mentions = await resolveAll(api, accountId, texts);
   const main = applyMentions(text, mentions);
   const extra = comment ? applyMentions(comment, mentions) : undefined;
-  const now = Date.now();
-  const draft: Draft = {
-    id: crypto.randomUUID(),
+  return {
     text: validateDraftText(main.content),
     firstComment: extra?.content,
     preview: main.preview,
     commentPreview: extra?.preview,
     warnings: warningsFor(texts),
+  };
+}
+
+/** Só PDF leva título; sem um, vale o nome do arquivo. */
+export function documentTitle(media: Media[] = [], title?: string): string | undefined {
+  const document = media.find((m) => m.kind === "document");
+  if (!document) return undefined;
+  const clean = (title ?? document.name.replace(/\.pdf$/i, "")).replace(/\s+/g, " ").trim();
+  if (!clean || clean.length > MAX_DOCUMENT_TITLE)
+    throw new RangeError(`O título do PDF precisa ter de 1 a ${MAX_DOCUMENT_TITLE} caracteres.`);
+  return clean;
+}
+
+async function attachments(context: Context, api: ZernioPublishing, input: DraftInput) {
+  if (!input.midia?.length) return {};
+  if (!(await context.connections.publishingEnabled()))
+    throw new ZernioError(`Arquivos exigem a publicação ativada em ${context.env.PUBLIC_URL}/conexoes`);
+  const media = await loadMedia(context, api, input.midia);
+  return { media, documentTitle: documentTitle(media, input.titulo_documento) };
+}
+
+async function buildDraft(context: Context, input: DraftInput): Promise<{ draft: Draft; api: ZernioPublishing }> {
+  const now = Date.now();
+  const scheduledFor = input.agendar_para ? parseSchedule(input.agendar_para, now) : undefined;
+  const api = await zernioPublishing(context);
+  const account = await api.linkedInAccount();
+  const content = await writtenContent(api, account.id, input.texto, input.primeiro_comentario);
+  const draft: Draft = {
+    id: crypto.randomUUID(),
+    ...content,
+    ...(await attachments(context, api, input)),
+    scheduledFor,
     accountId: account.id,
     accountName: account.name,
     idempotencyKey: crypto.randomUUID(),
     status: "pendente",
     validated: false,
     createdAt: now,
-    expiresAt: now + DRAFT_TTL_MS,
+    // um agendado precisa sobreviver até depois de sair
+    expiresAt: (scheduledFor ?? now) + DRAFT_TTL_MS,
   };
   return { draft, api };
 }
 
-export const approvalMessage = (draft: Draft) =>
+export const approvalMessage = (draft: Draft, action?: string) =>
   formatApprovalMessage({
+    action,
     account: draft.accountName,
     text: draft.preview,
     comment: draft.commentPreview,
     warnings: draft.warnings,
+    scheduledFor: draft.scheduledFor,
+    media: draft.media,
+    documentTitle: draft.documentTitle,
   });
 
 /** Sem publicação ativada não há permissão para validar: o rascunho é conferido antes do formulário. */

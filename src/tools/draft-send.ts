@@ -1,6 +1,7 @@
 /** Envia o rascunho aprovado e acompanha o resultado. */
 import { canSend, type Draft, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
 import { parsePostUrn } from "../domain/posts";
+import { assertSchedulable, formatSchedule } from "../domain/schedule";
 import { ZernioError } from "../zernio/api";
 import { type PostLeg, type ZernioPublishing, ZernioRejected } from "../zernio/publishing";
 import { type Context, fail, ok, zernioPublishing } from "./shared";
@@ -10,6 +11,7 @@ export function draftStatus(draft: Draft) {
     rascunho: draft.id,
     status: draft.status,
     publicado: draft.status === "publicado",
+    agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor),
     postUrn: draft.postUrn ?? null,
     postUrl: draft.postUrl ?? null,
     erro: draft.lastError ?? null,
@@ -22,6 +24,7 @@ async function undoSend(context: Context, draft: Draft) {
     status: "pendente",
     sentAt: undefined,
     attemptAt: undefined,
+    publishDay: undefined,
     idempotencyKey: crypto.randomUUID(),
   });
 }
@@ -48,29 +51,34 @@ async function send(context: Context, api: ZernioPublishing, { draft, first, day
     if (dayKey) await context.connections.releasePublish(dayKey);
     return fail(`O Zernio recusou e nada foi publicado. ${error.message}`);
   }
-  await context.connections.updateDraft(draft.id, { status: "enviando", postId, lastError: undefined });
+  const status = draft.scheduledFor === undefined ? "enviando" : "agendado";
+  await context.connections.updateDraft(draft.id, { status, postId, lastError: undefined });
   return ok({
     publicado: false,
-    status: "enviando",
+    status,
     rascunho: draft.id,
+    agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor),
     proximoPasso: "Consulte estado_da_publicacao.",
   });
 }
 
-/** Reserva o rascunho e a cota do dia; o reenvio no mesmo dia não gasta outra vaga. */
+/** Reserva o rascunho e a cota do dia em que o post sai; o reenvio no mesmo dia não gasta outra vaga. */
 export async function submitDraft(context: Context, draft: Draft) {
+  // a resposta ao formulário demora: o horário precisa continuar no futuro
+  if (draft.scheduledFor !== undefined) assertSchedulable(draft.scheduledFor, Date.now());
   const api = await zernioPublishing(context);
   const claimed = await context.connections.claimDraft(draft.id);
   if (!claimed?.sentAt) return fail("Este rascunho já está sendo enviado ou foi publicado.");
   // decidido pelo rascunho reservado, não pelo lido antes: outra chamada pode ter enviado no meio
   const first = claimed.sentAt === claimed.attemptAt;
-  const today = utcDayKey(Date.now());
-  const dayKey = first || utcDayKey(claimed.sentAt) !== today ? today : null;
+  const day = utcDayKey(claimed.scheduledFor ?? Date.now());
+  const dayKey = claimed.publishDay === day ? null : day;
   if (dayKey && !(await context.connections.reservePublish(dayKey))) {
     if (first) await undoSend(context, claimed);
     else await context.connections.updateDraft(claimed.id, { status: "incerto" });
-    return fail(`Limite diário de ${MAX_PUBLISH_PER_DAY} publicações atingido.`);
+    return fail(`Limite diário de ${MAX_PUBLISH_PER_DAY} publicações atingido em ${day}.`);
   }
+  if (dayKey) await context.connections.updateDraft(claimed.id, { publishDay: dayKey });
   return send(context, api, { draft: claimed, first, dayKey });
 }
 
@@ -103,7 +111,7 @@ function unsent(draft: Draft) {
 }
 
 export async function trackDraft(context: Context, draft: Draft) {
-  if (draft.status === "publicado" || draft.status === "falhou") return draftStatus(draft);
+  if (["publicado", "falhou", "cancelado"].includes(draft.status)) return draftStatus(draft);
   if (!draft.postId) return unsent(draft);
   const leg = await (await zernioPublishing(context)).postLeg(draft.postId, draft.accountId);
   if (leg?.status === "published") return finish(context, draft, leg);

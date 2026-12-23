@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { decrypt, encrypt } from "./auth/crypto";
 import { revokeZernio, type ZernioTokens, zernioClient } from "./auth/zernio";
-import { canSend, type Draft, isDraftExpired, MAX_PUBLISH_PER_DAY } from "./domain/drafts";
+import { canSend, DRAFT_TTL_MS, type Draft, isDraftExpired, MAX_PUBLISH_PER_DAY } from "./domain/drafts";
+import type { Media } from "./domain/media";
 import type { SavedPost } from "./domain/posts";
 import { mergePreferences, type Preferences } from "./domain/preferences";
 import type { Env } from "./env";
@@ -19,6 +20,9 @@ import {
 export const READS_PER_HOUR = 100;
 const MAX_POSTS = 500;
 const APPROVAL_TTL_MS = 10 * 60_000;
+
+/** Arquivo que o servidor mandou enviar; só estes podem entrar num post. */
+export type PendingUpload = Pick<Media, "id" | "url" | "name" | "type" | "size"> & { createdAt: number };
 
 type Registration = Awaited<ReturnType<typeof registerClient>>;
 type Tokens = {
@@ -230,6 +234,23 @@ export class Connections extends DurableObject<Env> {
   async saveDraft(draft: Draft): Promise<void> {
     await this.ctx.storage.put(`draft:${draft.id}`, draft);
     await this.purgeDrafts();
+  }
+
+  async listDrafts(): Promise<Draft[]> {
+    const now = Date.now();
+    const all = [...(await this.ctx.storage.list<Draft>({ prefix: "draft:" })).values()];
+    return all.filter((draft) => !isDraftExpired(draft, now));
+  }
+
+  async saveUpload(upload: PendingUpload): Promise<void> {
+    const old = await this.ctx.storage.list<PendingUpload>({ prefix: "upload:" });
+    for (const [key, value] of old)
+      if (value.createdAt + DRAFT_TTL_MS <= upload.createdAt) await this.ctx.storage.delete(key);
+    await this.ctx.storage.put(`upload:${upload.id}`, upload);
+  }
+
+  async getUpload(id: string): Promise<PendingUpload | null> {
+    return (await this.ctx.storage.get<PendingUpload>(`upload:${id}`)) ?? null;
   }
 
   /** Apaga os vencidos e marca o alarme para o próximo vencimento. */

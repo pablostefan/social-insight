@@ -1,64 +1,9 @@
 import { runInDurableObject } from "cloudflare:test";
-import { exports } from "cloudflare:workers";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../src/zernio/oauth";
+import { type Answer, APPROVE, connect, enableWrite, forms, textOf } from "./client";
 import { COMPANY_MENTION, publishing, URN } from "./fake-zernio-publish";
-import {
-  call,
-  claudeToken,
-  cookiesOf,
-  form,
-  locationOf,
-  loginAsClaude,
-  ORIGIN,
-  PABLO,
-  seen,
-  stubOf,
-  toolText,
-  webLogin,
-} from "./harness";
-
-type Answer = { action: "accept" | "decline" | "cancel"; content?: Record<string, string> };
-type Result = { isError?: boolean; content: { text: string }[]; structuredContent?: Record<string, unknown> };
-const APPROVE: Answer = { action: "accept", content: { decisao: "Publicar" } };
-const forms: string[] = [];
-
-async function connect(answer: Answer | null = APPROVE) {
-  const token = await claudeToken();
-  const client = new Client(
-    { name: "cliente-teste", version: "0.1.0" },
-    { capabilities: answer ? { elicitation: { form: {} } } : {}, versionNegotiation: { mode: "auto" } },
-  );
-  if (answer)
-    client.setRequestHandler("elicitation/create", async (request) => {
-      forms.push((request.params as { message: string }).message);
-      return answer;
-    });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-      fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-    }),
-  );
-  const run = async (name: string, args: Record<string, unknown> = {}) =>
-    (await client.callTool({ name, arguments: args })) as Result;
-  const prepare = async (args: Record<string, unknown>) => {
-    const result = await run("preparar_post", args);
-    return (result.structuredContent as { rascunho: { id: string } }).rascunho.id;
-  };
-  return { run, prepare };
-}
-
-const textOf = (result: Result) => result.content[0]?.text ?? "";
-
-async function enableWrite() {
-  const { session, csrf } = await webLogin();
-  const start = await call("/conexoes/publicacao/ativar", form({ csrf }, session));
-  const state = locationOf(start).searchParams.get("state");
-  const back = await call(`/callback?code=zer-code&state=${state}`, { headers: { Cookie: cookiesOf(start) } });
-  return { session: cookiesOf(back), csrf };
-}
+import { call, claudeToken, form, locationOf, loginAsClaude, PABLO, seen, stubOf, toolText, webLogin } from "./harness";
 
 beforeEach(async () => {
   forms.length = 0;

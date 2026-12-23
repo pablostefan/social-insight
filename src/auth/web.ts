@@ -1,4 +1,5 @@
 import { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import type { Connections } from "../connections";
 import {
   MAX_LANGUAGE_LENGTH,
   MAX_TIMEZONE_LENGTH,
@@ -291,15 +292,25 @@ async function enablePublishing(request: Request, env: WebEnv): Promise<Response
   return startWebLogin(env, ZERNIO_WRITE_SCOPES);
 }
 
+/** Revogar a permissão não tira nada da fila do Zernio: quem tem agendamento precisa saber. */
+async function scheduledWarning(connections: DurableObjectStub<Connections>): Promise<string> {
+  const count = (await connections.listDrafts()).filter((draft) => draft.status === "agendado").length;
+  if (!count) return "";
+  return `<p><strong>Atenção:</strong> ${count} post(s) agendado(s) continuam na fila do Zernio e vão sair.
+Para cancelar, apague no painel do Zernio ou reative a publicação e peça o cancelamento.</p>`;
+}
+
 async function disablePublishing(request: Request, env: WebEnv): Promise<Response> {
   const verified = await verifiedPostUser(request, env);
   if (!verified) return new Response("Recusado", { status: 403 });
-  await connectionsOf(env, verified.user.userId).disconnect();
+  const connections = connectionsOf(env, verified.user.userId);
+  const scheduled = await scheduledWarning(connections);
+  await connections.disconnect();
   const headers = new Headers({ "Set-Cookie": cookie(SESSION, "", 0) });
   return page(
     "Publicação desativada",
     `<p>Permissão de escrita revogada. <a href="/conexoes">Entrar de novo só com leitura</a>.</p>
-<p>Para conferir, veja os apps conectados nas configurações do Zernio.</p>`,
+<p>Para conferir, veja os apps conectados nas configurações do Zernio.</p>${scheduled}`,
     headers,
   );
 }
@@ -308,7 +319,9 @@ async function disconnect(request: Request, env: WebEnv): Promise<Response> {
   const user = await session(request, env);
   const form = await request.formData();
   if (!user || form.get("csrf") !== (await csrfFor(env, user))) return new Response("Recusado", { status: 403 });
-  await connectionsOf(env, user.userId).disconnect();
+  const connections = connectionsOf(env, user.userId);
+  const scheduled = await scheduledWarning(connections);
+  await connections.disconnect();
   const headers = new Headers({ "Set-Cookie": cookie(SESSION, "", 0) });
-  return page("Desconectado", '<p><a href="/conexoes">Entrar de novo</a></p>', headers);
+  return page("Desconectado", `<p><a href="/conexoes">Entrar de novo</a></p>${scheduled}`, headers);
 }

@@ -1,10 +1,21 @@
-/** Escrita e acompanhamento na API v2 do Zernio (docs.zernio.com/v2). Só `createPost` publica. */
+/** Escrita e acompanhamento na API v2 do Zernio (docs.zernio.com/v2). */
+import type { Media } from "../domain/media";
+import { SCHEDULE_TIMEZONE } from "../domain/schedule";
 import { BASE, TIMEOUT_MS, ZernioApi, ZernioError } from "./api";
 
 /** O Zernio recusou antes de salvar qualquer coisa: dá para corrigir e tentar de novo. */
 export class ZernioRejected extends ZernioError {}
 
-export type PostContent = { accountId: string; text: string; firstComment?: string };
+export type PostContent = {
+  accountId: string;
+  text: string;
+  firstComment?: string;
+  media?: Media[];
+  documentTitle?: string;
+  scheduledFor?: number;
+};
+export type UploadRequest = { filename: string; contentType: string; size: number };
+export type Upload = { id: string; uploadUrl: string; url: string; expiresIn: number };
 export type ProfileLookup = { displayName?: string; mentionFormat?: string; warning?: string };
 export type PostLeg = {
   accountId?: string;
@@ -18,20 +29,37 @@ export type Validation = { valid: boolean; issues?: { severity: string; code?: s
 /** Status em que nada foi salvo. 409 fica de fora: pode significar "já publicado". */
 const REJECTED = new Set([400, 401, 402, 403, 404, 412, 413, 422, 429]);
 
-const postBody = ({ accountId, text, firstComment }: PostContent) => ({
-  content: text,
-  platforms: [{ platform: "linkedin", accountId, ...(firstComment && { platformOptions: { firstComment } }) }],
-  publishNow: true,
+const mediaItem = (media: Media) => ({
+  type: media.type === "image/gif" ? "gif" : media.kind,
+  url: media.url,
+  ...(media.altText && { altText: media.altText }),
+});
+
+function contentBody({ accountId, text, firstComment, documentTitle }: PostContent) {
+  const platformOptions = { ...(firstComment && { firstComment }), ...(documentTitle && { documentTitle }) };
+  const options = Object.keys(platformOptions).length ? { platformOptions } : {};
+  return { content: text, platforms: [{ platform: "linkedin", accountId, ...options }] };
+}
+
+const timing = ({ scheduledFor }: PostContent) =>
+  scheduledFor === undefined
+    ? { publishNow: true }
+    : { scheduledFor: new Date(scheduledFor).toISOString(), timezone: SCHEDULE_TIMEZONE };
+
+const postBody = (content: PostContent) => ({
+  ...contentBody(content),
+  ...(content.media?.length && { mediaItems: content.media.map(mediaItem) }),
+  ...timing(content),
 });
 
 export class ZernioPublishing extends ZernioApi {
-  private async post(path: string, content: PostContent, headers: Record<string, string> = {}) {
+  private async write(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
     let response: Response;
     try {
       response = await fetch(`${BASE}${path}`, {
-        method: "POST",
+        method,
         headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json", ...headers },
-        body: JSON.stringify(postBody(content)),
+        body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
@@ -45,15 +73,41 @@ export class ZernioPublishing extends ZernioApi {
 
   /** Confere o conteúdo sem criar nada. */
   async validatePost(content: PostContent): Promise<Validation> {
-    return (await this.post("/posts/validations", content)).json();
+    return (await this.write("POST", "/posts/validations", postBody(content))).json();
   }
 
-  /** Publica agora e devolve o id do post no Zernio. A `Idempotency-Key` impede publicar duas vezes. */
+  /** Publica ou agenda e devolve o id do post. A `Idempotency-Key` impede criar duas vezes. */
   async createPost(content: PostContent, idempotencyKey: string): Promise<string> {
-    const response = await this.post("/posts", content, { "Idempotency-Key": idempotencyKey });
+    const response = await this.write("POST", "/posts", postBody(content), { "Idempotency-Key": idempotencyKey });
     const { id } = (await response.json().catch(() => ({}))) as { id?: string };
     if (!id) throw new ZernioError("O Zernio não devolveu o id do post.");
     return id;
+  }
+
+  /**
+   * Troca conteúdo e horário de um post agendado. Sem `replaceMedia` o Zernio mantém os arquivos
+   * que já copiou (o endereço do envio expira); com ela, a lista vai inteira, mesmo vazia.
+   */
+  async updatePost(postId: string, content: PostContent, replaceMedia: boolean): Promise<void> {
+    const mediaItems = replaceMedia ? { mediaItems: (content.media ?? []).map(mediaItem) } : {};
+    const body = { ...contentBody(content), ...mediaItems, ...timing(content) };
+    await this.write("PATCH", `/posts/${encodeURIComponent(postId)}`, body);
+  }
+
+  /** Apaga um post que ainda não saiu. */
+  async deletePost(postId: string): Promise<void> {
+    await this.write("DELETE", `/posts/${encodeURIComponent(postId)}`);
+  }
+
+  /** Abre um envio de arquivo: devolve o endereço temporário para o `PUT`. */
+  async createUpload(file: UploadRequest): Promise<Upload> {
+    const headers = { "Idempotency-Key": crypto.randomUUID() };
+    return (await this.write("POST", "/media/uploads", file, headers)).json();
+  }
+
+  /** Confirma que o arquivo chegou; 404 enquanto não chegou. */
+  async completeUpload(uploadId: string): Promise<{ url: string }> {
+    return (await this.write("POST", `/media/uploads/${encodeURIComponent(uploadId)}/complete`)).json();
   }
 
   async postLeg(postId: string, accountId: string): Promise<PostLeg | undefined> {

@@ -7,13 +7,23 @@ export const URN = "urn:li:share:7540128000000000009";
 export const POST_URL = `https://www.linkedin.com/feed/update/${URN}/`;
 export const COMPANY_MENTION = "@[Marca®](urn:li:organization:123)";
 
-type Sent = { content: string; platforms: { platformOptions?: { firstComment?: string } }[] };
+type Sent = {
+  content: string;
+  platforms: { platformOptions?: { firstComment?: string; documentTitle?: string } }[];
+  mediaItems?: { type: string; url: string; altText?: string }[];
+  scheduledFor?: string;
+  timezone?: string;
+};
 
 export const publishing = {
   /** Pedidos aceitos em `POST /v2/posts`, um por chave de idempotência. */
   posts: [] as { body: Sent; key: string }[],
   attempts: [] as { body: Sent; key: string }[],
   validations: [] as Sent[],
+  updates: [] as { id: string; body: Sent }[],
+  deleted: [] as string[],
+  /** Status HTTP que o próximo `PATCH` ou `DELETE` deve falhar. */
+  failChange: 0,
   /** Status HTTP que o próximo `POST /v2/posts` deve falhar. */
   failWith: 0,
   issues: [] as { severity: string; code: string; message: string }[],
@@ -23,6 +33,9 @@ export const publishing = {
     this.posts.length = 0;
     this.attempts.length = 0;
     this.validations.length = 0;
+    this.updates.length = 0;
+    this.deleted.length = 0;
+    this.failChange = 0;
     this.failWith = 0;
     this.issues = [];
     this.legStatus = "published";
@@ -33,24 +46,37 @@ export const publishing = {
 const error = (status: number, code: string, param?: string) =>
   Response.json({ error: { code, type: "invalid_request_error", message: code, param } }, { status });
 
-const BODY_KEYS = ["content", "platforms", "publishNow"];
+const BODY_KEYS = ["content", "platforms", "publishNow", "scheduledFor", "timezone", "mediaItems"];
 const LEG_KEYS = ["platform", "accountId", "platformOptions"];
-const OPTION_KEYS = ["firstComment"];
+const OPTION_KEYS = ["firstComment", "documentTitle"];
+const MEDIA_KEYS = ["type", "url", "altText"];
+const MEDIA_TYPES = ["image", "video", "gif", "document"];
 
 const extra = (value: object, allowed: string[]) => Object.keys(value).find((key) => !allowed.includes(key));
 
-/** O campo que o Zernio recusaria no corpo de criar ou validar um post. */
+function refusedTiming(body: Record<string, unknown>): string | undefined {
+  if (body.scheduledFor === undefined) return body.publishNow === true ? undefined : "publishNow";
+  if (body.publishNow !== undefined) return "publishNow";
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(String(body.scheduledFor))) return "scheduledFor";
+  return body.timezone === "America/Sao_Paulo" ? undefined : "timezone";
+}
+
+function refusedMedia(items: Record<string, unknown>[] = []): string | undefined {
+  const bad = items.find((m) => !MEDIA_TYPES.includes(String(m.type)) || !String(m.url).startsWith("https://"));
+  return bad ? "mediaItems" : items.map((m) => extra(m, MEDIA_KEYS)).find(Boolean);
+}
+
+/** O campo que o Zernio recusaria no corpo de criar, validar ou alterar um post. */
 function refusedField(body: Record<string, unknown>): string | undefined {
   const legs = body.platforms as Record<string, unknown>[] | undefined;
   if (!Array.isArray(legs) || legs.length === 0) return "platforms";
   if (typeof body.content !== "string" || body.content === "") return "content";
-  if (body.publishNow !== true) return "publishNow";
   for (const leg of legs) {
     if (leg.platform !== "linkedin" || typeof leg.accountId !== "string") return "platforms[0]";
     const unknown = extra(leg, LEG_KEYS) ?? extra((leg.platformOptions ?? {}) as object, OPTION_KEYS);
     if (unknown) return unknown;
   }
-  return extra(body, BODY_KEYS);
+  return refusedTiming(body) ?? refusedMedia(body.mediaItems as never) ?? extra(body, BODY_KEYS);
 }
 
 function create(body: Sent, key: string | null): Response {
@@ -58,10 +84,27 @@ function create(body: Sent, key: string | null): Response {
   publishing.attempts.push({ body, key });
   if (publishing.failWith) return error(publishing.failWith, "server_error");
   if (!publishing.posts.some((p) => p.key === key)) publishing.posts.push({ body, key });
-  return Response.json(
-    { id: "post-1", status: "pending", platforms: [] },
-    { status: 202, headers: { Location: "/v2/jobs/job_post_post-1" } },
-  );
+  const id = `post-${publishing.posts.length}`;
+  return body.scheduledFor
+    ? Response.json({ id, status: "scheduled", scheduledFor: body.scheduledFor }, { status: 201 })
+    : Response.json(
+        { id, status: "pending", platforms: [] },
+        { status: 202, headers: { Location: `/v2/jobs/job_post_${id}` } },
+      );
+}
+
+function change(method: string, id: string, raw: string): Response {
+  if (publishing.failChange) return error(publishing.failChange, "server_error");
+  if (method === "DELETE") {
+    if (publishing.deleted.includes(id)) return error(404, "post_not_found");
+    publishing.deleted.push(id);
+    return Response.json({ id, deleted: true });
+  }
+  const body = JSON.parse(raw) as Sent & Record<string, unknown>;
+  const field = refusedField(body);
+  if (field) return error(400, "unknown_field", field);
+  publishing.updates.push({ id, body });
+  return Response.json({ id, status: "scheduled" });
 }
 
 function readPost(): Response {
@@ -98,7 +141,9 @@ function lookup(url: URL): Response {
 /** `undefined`: não é rota de publicação. */
 export function fakePublishing(url: URL, method: string, raw: string, request: Request): Response | undefined {
   const path = url.pathname;
-  if (method === "GET" && path === "/v2/posts/post-1") return readPost();
+  const post = /^\/v2\/posts\/(post-\d+)$/.exec(path)?.[1];
+  if (post && method === "GET") return readPost();
+  if (post && (method === "PATCH" || method === "DELETE")) return change(method, post, raw);
   if (method === "GET" && path === "/v2/accounts/conta-1/profile-lookups") return lookup(url);
   if (!path.startsWith("/v2/posts")) return undefined;
   if (method !== "POST" || (path !== "/v2/posts" && path !== "/v2/posts/validations"))

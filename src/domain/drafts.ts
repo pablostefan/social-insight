@@ -1,4 +1,6 @@
 /** Regras puras para rascunhos e aprovação por formulário. Sem rede nem MCP. */
+import type { Media, MediaKind } from "./media";
+import { formatSchedule } from "./schedule";
 
 export const MAX_POST_LENGTH = 3000;
 /** Limite de um comentário no LinkedIn. */
@@ -12,7 +14,7 @@ export const RESEND_WINDOW_MS = 23 * 60 * 60 * 1000;
 /** Um envio "em andamento" há mais que isto foi interrompido. */
 const STALE_SEND_MS = 2 * 60 * 1000;
 
-export type DraftStatus = "pendente" | "enviando" | "publicado" | "incerto" | "falhou";
+export type DraftStatus = "pendente" | "enviando" | "agendado" | "publicado" | "cancelado" | "incerto" | "falhou";
 
 export type Draft = {
   id: string;
@@ -23,6 +25,13 @@ export type Draft = {
   preview: string;
   commentPreview?: string;
   warnings: string[];
+  media?: Media[];
+  /** Título que o LinkedIn mostra num PDF. */
+  documentTitle?: string;
+  /** Instante do agendamento; sem ele, publica na hora. */
+  scheduledFor?: number;
+  /** Dia (UTC) em que a vaga do limite diário foi reservada. */
+  publishDay?: string;
   accountId: string;
   accountName: string;
   idempotencyKey: string;
@@ -55,15 +64,47 @@ function checkLength(text: string, max: number, what: string): string {
 export const validateDraftText = (text: string) => checkLength(text, MAX_POST_LENGTH, "O texto do post");
 export const validateComment = (text: string) => checkLength(text, MAX_COMMENT_LENGTH, "O primeiro comentário");
 
-type Approval = { account: string; text: string; comment?: string; warnings: string[] };
+const KIND_NAME: Record<MediaKind, string> = { image: "imagem", video: "vídeo", document: "PDF" };
+
+type Approval = {
+  account: string;
+  text: string;
+  comment?: string;
+  warnings: string[];
+  action?: string;
+  scheduledFor?: number;
+  media?: Media[];
+  documentTitle?: string;
+};
+
+function describeMedia(media: Media[], links: boolean): string {
+  const items = media.map((m, i) => {
+    const size = m.size < 1024 * 1024 ? `${Math.ceil(m.size / 1024)} KB` : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
+    const alt = m.altText ? `, descrição: ${m.altText}` : "";
+    const link = links ? ` ${m.url}` : "";
+    return `${i + 1}) ${m.name} (${KIND_NAME[m.kind]}, ${size}, sha ${m.sha256.slice(0, 8)}${alt})${link}`;
+  });
+  return `Arquivos: ${items.join("; ")}`;
+}
 
 /** O formulário do Claude mostra um parágrafo só; trocamos quebras de linha por ⏎ e recusamos se não couber. */
-export function formatApprovalMessage({ account, text, comment, warnings }: Approval): string {
+export function formatApprovalMessage(approval: Approval): string {
+  const { account, text, comment, warnings, action, scheduledFor, media, documentTitle } = approval;
   const line = (value: string) => value.replace(/\r?\n/g, " ⏎ ");
-  const parts = [`Conta: ${account}`, `Texto: ${line(text)}`];
-  if (comment) parts.push(`Primeiro comentário: ${line(comment)}`);
-  if (warnings.length) parts.push(`ATENÇÃO: ${warnings.join(" ")}`);
-  const message = parts.join(" | ");
+  const build = (links: boolean) => {
+    const parts = action ? [action] : [];
+    parts.push(`Conta: ${account}`);
+    if (scheduledFor !== undefined) parts.push(`Quando: ${formatSchedule(scheduledFor)}`);
+    parts.push(`Texto: ${line(text)}`);
+    if (comment) parts.push(`Primeiro comentário: ${line(comment)}`);
+    if (documentTitle) parts.push(`Título do PDF: ${documentTitle}`);
+    if (media?.length) parts.push(describeMedia(media, links));
+    if (warnings.length) parts.push(`ATENÇÃO: ${warnings.join(" ")}`);
+    return parts.join(" | ");
+  };
+  // os links ajudam a conferir o arquivo, mas saem se o conjunto não couber
+  const full = build(true);
+  const message = full.length > MAX_ELICIT_MESSAGE_LENGTH ? build(false) : full;
   if (message.length > MAX_ELICIT_MESSAGE_LENGTH) {
     throw new RangeError(
       `A prévia do post (${message.length} caracteres) excede o limite de ${MAX_ELICIT_MESSAGE_LENGTH} do formulário.`,
@@ -72,11 +113,26 @@ export function formatApprovalMessage({ account, text, comment, warnings }: Appr
   return message;
 }
 
-export async function approvalHash(accountId: string, text: string, comment = ""): Promise<string> {
-  const source = new TextEncoder().encode(JSON.stringify([accountId, text, comment]));
+/** Tudo o que a pessoa aprova entra na conta: mudar qualquer parte invalida a aprovação. */
+export async function approvalHash(
+  accountId: string,
+  text: string,
+  comment = "",
+  extra: unknown[] = [],
+): Promise<string> {
+  const source = new TextEncoder().encode(JSON.stringify([accountId, text, comment, ...extra]));
   const digest = await crypto.subtle.digest("SHA-256", source);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+export const draftHash = (draft: Draft, action: string) =>
+  approvalHash(draft.accountId, draft.text, draft.firstComment, [
+    action,
+    draft.postId ?? null,
+    draft.scheduledFor ?? null,
+    draft.documentTitle ?? null,
+    (draft.media ?? []).map((m) => [m.id, m.sha256, m.altText ?? null]),
+  ]);
 
 export const isDraftExpired = (draft: Pick<Draft, "expiresAt">, now: number): boolean => draft.expiresAt <= now;
 

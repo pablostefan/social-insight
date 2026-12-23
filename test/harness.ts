@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { sha256 } from "../src/auth/crypto";
+import { fakeFiles, files } from "./fake-files";
 import { fakePublishing, publishing } from "./fake-zernio-publish";
 
 export const ORIGIN = "http://localhost:8788";
@@ -137,10 +138,12 @@ function fakeShortLink(url: URL, redirect: string): Response {
 async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = new Request(input, init);
   const url = new URL(request.url);
-  const body = request.method === "POST" ? await request.text() : "";
+  const body = request.method === "POST" || request.method === "PATCH" ? await request.text() : "";
   seen.push({ url: request.url, authorization: request.headers.get("Authorization"), body });
   const auth = "https://zernio.com";
 
+  const file = await fakeFiles(url, request, body);
+  if (file) return file;
   if (url.host === "lnkd.in") return fakeShortLink(url, request.redirect);
   if (url.host === "chatgpt.com") return codexDocument(url);
   if (url.href === `${auth}/api/oauth/userinfo`) return Response.json({ sub: fake.zernioUser, name: "tester" });
@@ -175,6 +178,7 @@ beforeEach(() => {
   fake.zernioFails = false;
   fake.codexStatus = 200;
   publishing.reset();
+  files.reset();
   seen.length = 0;
   vi.stubGlobal("fetch", fakeFetch);
 });
