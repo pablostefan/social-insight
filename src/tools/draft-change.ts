@@ -1,5 +1,5 @@
 /** Alterar e cancelar um post que já está na fila do Zernio. */
-import { DRAFT_TTL_MS, type Draft, formatApprovalMessage, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
+import { type Draft, formatApprovalMessage, MAX_PUBLISH_PER_DAY, SENT_TTL_MS, utcDayKey } from "../domain/drafts";
 import { checkOptions } from "../domain/options";
 import { CHANGE_LOCK_MS, parseSchedule } from "../domain/schedule";
 import { ZernioError } from "../zernio/api";
@@ -28,6 +28,8 @@ async function newText(context: Context, draft: Draft, change: Change) {
   const content = await writtenContent(api, draft.accountId, change.texto ?? "-", change.primeiro_comentario);
   return {
     ...(change.texto !== undefined && { text: content.text, preview: content.preview }),
+    // texto novo: a ficha conferida era do antigo
+    ...(change.texto !== undefined && draft.traits && { traits: { ...draft.traits, confirmada: false } }),
     ...(change.primeiro_comentario !== undefined && {
       firstComment: content.firstComment,
       commentPreview: content.commentPreview,
@@ -60,7 +62,7 @@ export async function proposeChange(context: Context, draft: Draft, change: Chan
   };
   checkOptions(next);
   next.warnings.push(...(next.media ?? []).flatMap((m) => m.warnings ?? []));
-  next.expiresAt = (next.scheduledFor ?? Date.now()) + DRAFT_TTL_MS;
+  next.expiresAt = (next.scheduledFor ?? Date.now()) + SENT_TTL_MS;
   // arquivos que não mudam já foram conferidos, e o endereço do envio pode ter expirado
   const check = change.midia ? next : { ...next, media: undefined };
   next.warnings.push(...(await checkWithZernio(await zernioPublishing(context), check)));
@@ -95,7 +97,7 @@ async function exclusively<T>(context: Context, id: string, run: (draft: Draft) 
 async function keepBoth(context: Context, current: Draft, next: Draft, publishDay: string) {
   const scheduledFor = Math.max(current.scheduledFor ?? 0, next.scheduledFor ?? 0);
   const lastError = "Não sei se a alteração foi aplicada: repita a alteração ou cancele o agendamento.";
-  const patch = { scheduledFor, expiresAt: scheduledFor + DRAFT_TTL_MS, publishDay, lastError };
+  const patch = { scheduledFor, expiresAt: scheduledFor + SENT_TTL_MS, publishDay, lastError };
   await context.connections.updateDraft(current.id, patch);
   return lastError;
 }

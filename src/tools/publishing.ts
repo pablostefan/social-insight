@@ -11,7 +11,7 @@ import {
   MAX_POST_LENGTH,
   validateDraftText,
 } from "../domain/drafts";
-import { MAX_DOCUMENT_TITLE, MAX_IMAGES } from "../domain/media";
+import { MAX_ALT_LENGTH, MAX_DOCUMENT_TITLE, MAX_IMAGES } from "../domain/media";
 import { MAX_POLL_OPTION, MAX_POLL_QUESTION } from "../domain/options";
 import { formatSchedule } from "../domain/schedule";
 import type { Props } from "../env";
@@ -29,7 +29,9 @@ import { ASK } from "./chat-approval";
 import { assertSameFiles } from "./draft-media";
 import { approvalMessage, checkWithZernio, prepareDraft } from "./draft-prepare";
 import { draftStatus, submitDraft, trackDraft } from "./draft-send";
+import { reviewText } from "./review";
 import { assertCan, type Context, fail, guard, ok, READ_ONLY, zernioPublishing } from "./shared";
+import { DRAFT_TRAITS } from "./traits";
 
 const PUBLISH = choice("Publicar", "Não publicar", "Publicar este post?");
 const SCHEDULE = choice("Agendar", "Não agendar", "Agendar este post?");
@@ -38,7 +40,7 @@ export const MEDIA_INPUT = z
   .array(
     z.object({
       id: z.string().min(1).max(100),
-      descricao: z.string().max(1000).optional(),
+      descricao: z.string().max(MAX_ALT_LENGTH).optional(),
       capa: z.string().min(1).max(100).optional().describe("Id de uma imagem para a capa do vídeo"),
     }),
   )
@@ -156,12 +158,16 @@ function registerPreparar(server: McpServer, context: Context) {
           .optional(),
         ...DRAFT_FIELDS,
         ...NEW_POST_FIELDS,
+        ficha: DRAFT_TRAITS.optional().describe(
+          "Características do post, para comparar os números depois. Sem formato: ele vem dos arquivos.",
+        ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (input) =>
       guard(async () => {
         const draft = await prepareDraft(context, input);
+        const { sinais } = await reviewText(context, draft.preview);
         return ok({
           rascunho: {
             id: draft.id,
@@ -172,8 +178,10 @@ function registerPreparar(server: McpServer, context: Context) {
             arquivos: (draft.media ?? []).map((m) => m.name),
             agendadoPara: draft.scheduledFor === undefined ? null : formatSchedule(draft.scheduledFor, draft.timeZone),
             avisos: draft.warnings,
+            ficha: draft.traits ?? null,
             expiraEm: new Date(draft.expiresAt).toISOString(),
           },
+          marcasDeIa: sinais,
           aviso: "Rascunho salvo sem publicar. Use publicar_post para aprovar no formulário.",
         });
       }),

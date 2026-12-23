@@ -1,4 +1,5 @@
 /** Regras sobre posts do LinkedIn. Funções puras, sem rede. */
+import type { Traits } from "./traits";
 
 export type SavedPost = {
   urn: string;
@@ -7,6 +8,9 @@ export type SavedPost = {
   text?: string;
   /** De onde veio o cadastro. `zernio` fica para quando a publicação existir. */
   origin?: "link" | "zernio";
+  /** Instante em que saiu, só dos publicados por aqui (o agendado usa a hora marcada). */
+  publishedTime?: number;
+  traits?: Traits;
 };
 
 export const HOW_TO_GET_URN =
@@ -32,6 +36,9 @@ export function estimatedDate(urn: string): string {
 }
 
 export const dateOf = (post: SavedPost) => post.publishedAt ?? estimatedDate(post.urn);
+
+/** O instante em que saiu; sem a hora, o começo do dia (UTC). */
+export const timeOf = (post: SavedPost) => post.publishedTime ?? Date.parse(dateOf(post));
 
 /**
  * O Zernio só mede cliques em páginas de empresa; em perfil pessoal devolve 0.

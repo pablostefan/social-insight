@@ -8,6 +8,7 @@ import { connectionsPage } from "./connections-page";
 import { randomToken, sha256, sign, verify } from "./crypto";
 import { cookie, escapeHtml, page, readCookie, redirect } from "./http";
 import { chosenAccess, consentText } from "./permissions";
+import { downloadData, eraseData } from "./personal-data";
 import { listPrograms, revokeAllPrograms } from "./programs";
 import { type Identity, revokeZernio, zernioAuthorizeUrl, zernioLogin } from "./zernio";
 
@@ -50,6 +51,8 @@ const routes: Record<string, (request: Request, env: WebEnv) => Promise<Response
   "POST /conexoes/permissoes": savePermissions,
   "POST /conexoes/zernio/desconectar": disconnect,
   "POST /conexoes/programas/remover": removeProgram,
+  "POST /conexoes/dados/baixar": download,
+  "POST /conexoes/dados/apagar": erase,
 };
 
 function handleWebError(error: unknown, env: Env, pathname: string): Response {
@@ -232,6 +235,21 @@ async function savePreferences(request: Request, env: WebEnv): Promise<Response>
   return redirect(`${env.PUBLIC_URL}/conexoes?salvo=1`);
 }
 
+async function download(request: Request, env: WebEnv): Promise<Response> {
+  const verified = await verifiedPostUser(request, env);
+  if (!verified) return new Response("Recusado", { status: 403 });
+  return downloadData(connectionsOf(env, verified.user.userId));
+}
+
+async function erase(request: Request, env: WebEnv): Promise<Response> {
+  const verified = await verifiedPostUser(request, env);
+  if (!verified) return new Response("Recusado", { status: 403 });
+  const connections = connectionsOf(env, verified.user.userId);
+  // sem o rascunho, este servidor não consegue mais cancelar o agendado
+  const warning = await scheduledWarning(connections, "Para cancelar, apague no painel do Zernio.");
+  return eraseData(connections, verified.form.get("confirmo") === "sim", warning);
+}
+
 async function removeProgram(request: Request, env: WebEnv): Promise<Response> {
   const verified = await verifiedPostUser(request, env);
   if (!verified) return new Response("Recusado", { status: 403 });
@@ -274,13 +292,19 @@ Para conferir, veja os apps conectados nas configurações do Zernio.</p>
 }
 
 /** Revogar a permissão não tira nada da fila do Zernio: quem tem agendamento precisa saber. */
-async function scheduledWarning(connections: DurableObjectStub<Connections>): Promise<string> {
-  const count = (await connections.listDrafts()).filter(
-    (draft) => draft.status === "agendado" && (draft.scheduledFor ?? 0) > Date.now(),
-  ).length;
-  if (!count) return "";
-  return `<p><strong>Atenção:</strong> ${count} post(s) agendado(s) continuam na fila do Zernio e vão sair.
-Para cancelar, apague no painel do Zernio ou reative a publicação e peça o cancelamento.</p>`;
+async function scheduledWarning(
+  connections: DurableObjectStub<Connections>,
+  how = "Para cancelar, apague no painel do Zernio ou reative a publicação e peça o cancelamento.",
+): Promise<string> {
+  const queued = (await connections.listDrafts()).filter((draft) => (draft.scheduledFor ?? 0) > Date.now());
+  const count = queued.filter((draft) => draft.status === "agendado").length;
+  // envio sem resposta: o Zernio pode ter recebido
+  const unsure = queued.filter((draft) => draft.status === "incerto" || draft.status === "enviando").length;
+  if (!count && !unsure) return "";
+  const certain = count ? `${count} post(s) agendado(s) continuam na fila do Zernio e vão sair.` : "";
+  const maybe = unsure ? `${unsure} agendamento(s) sem resposta podem estar na fila do Zernio e sair.` : "";
+  return `<p><strong>Atenção:</strong> ${certain} ${maybe}
+${how}</p>`;
 }
 
 async function disconnect(request: Request, env: WebEnv): Promise<Response> {

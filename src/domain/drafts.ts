@@ -3,12 +3,15 @@ import type { Media, MediaKind } from "./media";
 import { describeOptions, type PostOptions } from "./options";
 import { formatSchedule } from "./schedule";
 import { checkLength, quoted } from "./text";
+import type { Traits } from "./traits";
 
 export const MAX_POST_LENGTH = 3000;
 /** Limite de um comentário no LinkedIn. */
 export const MAX_COMMENT_LENGTH = 1250;
 export const MAX_ELICIT_MESSAGE_LENGTH = 4000;
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Depois de enviado, espera a revisão da semana anotar o resultado. */
+export const SENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_PUBLISH_PER_DAY = 3;
 export const ELICIT_TTL_SECONDS = 300;
 /** O Zernio guarda a chave de idempotência por 24 h; paramos antes para não duplicar. */
@@ -55,6 +58,8 @@ export type Draft = PostOptions & {
   postUrn?: string;
   postUrl?: string;
   lastError?: string;
+  /** Ficha do post; passa para o post salvo quando ele sai. Não faz parte da aprovação. */
+  traits?: Traits;
 };
 
 export const validateDraftText = (text: string) => checkLength(text, MAX_POST_LENGTH, "O texto do post");

@@ -91,7 +91,8 @@ export const describePost = (post: SavedPost) => ({
   apelido: post.nickname ?? null,
   data: dateOf(post),
   dataEstimada: post.publishedAt === undefined,
-  texto: post.text ?? null,
+  temTexto: post.text !== undefined,
+  ficha: post.traits ?? null,
 });
 
 export const CLICKS_NOTE =

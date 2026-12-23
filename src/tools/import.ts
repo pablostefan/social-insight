@@ -22,8 +22,7 @@ async function save(context: Context, job: Job) {
   const urn = parsePostUrn(found?.platformPostId ?? "") ?? parsePostUrn(found?.platformPostUrl ?? "");
   if (!job.result?.found || !urn)
     return fail(`O Zernio não achou o post${job.result?.warning ? ` (${job.result.warning.code})` : ""}.`);
-  const post = { urn, origin: "link" as const };
-  await context.connections.savePost(post);
+  const post = await context.connections.savePost({ urn, origin: "link" });
   return ok({ importado: describePost(post), aviso: "As métricas podem demorar a aparecer." });
 }
 

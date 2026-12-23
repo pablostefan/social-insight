@@ -1,6 +1,6 @@
 ---
 name: escrever-post
-description: Ajuda a escrever, preparar, publicar, agendar, alterar, repetir, editar ou apagar um post do LinkedIn com as ferramentas MCP do Social Insight. Use quando o usuário pedir um post, enquete, repost, agendamento, anexar imagem, PDF ou vídeo, ou mexer num post já publicado.
+description: Ajuda a escrever, preparar, publicar, agendar, alterar, repetir, editar ou apagar um post do LinkedIn com as ferramentas MCP do Social Insight. Use quando o usuário pedir um post, enquete, repost, agendamento, deixar um texto mais humano, anexar imagem, PDF ou vídeo, ou mexer num post já publicado. Também para comentar, responder, curtir, criar resposta automática e ver a página da empresa.
 ---
 
 # Post no LinkedIn
@@ -12,6 +12,8 @@ Leia só o arquivo da etapa em que está:
 | Quando | Arquivo |
 | --- | --- |
 | Escrever o texto, marcar, enquete, repost, links | [references/escrever.md](references/escrever.md) |
+| O método: história, objetivo, molde, final e revisão | [references/metodo.md](references/metodo.md) |
+| Tirar cara de IA de um texto | [references/humanizar.md](references/humanizar.md) |
 | Anexar imagem, PDF ou vídeo | [references/arquivos.md](references/arquivos.md) |
 | Aprovar, publicar, agendar ou algo falhar | [references/publicar.md](references/publicar.md) |
 | Editar, apagar, comentários, importar ou ver quando postar | [references/depois.md](references/depois.md) |

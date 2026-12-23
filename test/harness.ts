@@ -26,7 +26,13 @@ export const PABLO = "user-pablo";
 export const seen: { url: string; authorization: string | null; body: string }[] = [];
 
 export const CODEX_CIMD = "https://chatgpt.com/oauth/codex/client.json";
-export const fake = { zernioUser: PABLO, zernioFails: false, codexStatus: 200 };
+export const fake = {
+  zernioUser: PABLO,
+  zernioFails: false,
+  codexStatus: 200,
+  missingPost: "",
+  views: {} as Record<string, number>,
+};
 
 /** Cópia dos campos do documento real do Codex (CIMD), lido em 2026-12-22. */
 function codexDocument(url: URL): Response {
@@ -143,8 +149,9 @@ function fakeZernioApi(url: URL, method: string, body: string, request: Request)
   if (url.pathname === "/v2/metrics/accounts") return fakeFollowers(q);
   const postId = q.get("platformPostId");
   if (postId) {
+    if (postId === fake.missingPost) return Response.json({ error: { code: "post_not_found" } }, { status: 404 });
     const clicks = postId.endsWith("7540128000000000002") ? 0 : 1;
-    return rows([{ date: null, metrics: { impressions: 50, clicks, profileViews: 4 } }]);
+    return rows([{ date: null, metrics: { impressions: 50, clicks, profileViews: fake.views[postId] ?? 4 } }]);
   }
   if (q.get("granularity") === "day") return rows([{ date: "2026-12-14", metrics: { impressions: 10 } }]);
   return rows([{ date: q.get("fromDate"), metrics: { impressions: 30, reach: 20 } }]);
@@ -206,6 +213,8 @@ beforeEach(() => {
   fake.zernioUser = PABLO;
   fake.zernioFails = false;
   fake.codexStatus = 200;
+  fake.missingPost = "";
+  fake.views = {};
   publishing.reset();
   files.reset();
   seen.length = 0;

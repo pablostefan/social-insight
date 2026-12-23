@@ -12,4 +12,4 @@ Padrão: a pessoa anexa o arquivo no chat.
 - Endereço público: `enviar_midia` com `url`.
 - Reserva, só se os dois falharem: `link_de_envio` (página do Zernio, 30 minutos, um envio); depois chame de novo com o `link` para pegar os ids.
 
-Ofereça uma `descricao` para cada imagem, baseada no que a pessoa disser que ela mostra.
+Ofereça uma `descricao` (até 300 caracteres) para cada imagem, baseada no que a pessoa disser que ela mostra.

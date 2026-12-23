@@ -10,19 +10,20 @@ MCP (Model Context Protocol) é o padrão que deixa programas como Claude, Codex
 - **Publicação (opcional):** texto, com marcações e primeiro comentário, mais imagens, um PDF ou um vídeo. Só funciona depois que você ativa, e cada post pede a sua aprovação num formulário (quem roda o próprio servidor pode ligar a [aprovação pelo chat](docs/publicacao.md), menos segura, que vem desligada).
 - **Também:** Word e PowerPoint, capa de vídeo, enquete, repost, Page (com público e países), vários destinos, tentar de novo, editar e apagar (com limite diário), importar post antigo, `quando_postar` e, com permissão opcional, comentários, curtidas e resposta automática. Para Page: métricas, público e reações ([detalhes](docs/pagina-e-interacoes.md)).
 - **Agendamento:** publica no horário que você marcar, no fuso escolhido em `/conexoes`; alterar e cancelar também pedem aprovação.
-- **Plugin:** instala o servidor e duas skills no Claude Code, no Codex ou no Antigravity ([como](plugin/README.md)).
+- **Plugin:** instala o servidor e quatro skills no Claude Code, no Codex ou no Antigravity ([como](plugin/README.md)).
 
-[Funcionalidades, permissões e limites](plugin/skills/escrever-post/references/funcionalidades.md): as 36 ferramentas, uma a uma.
+[Funcionalidades, permissões e limites](plugin/skills/escrever-post/references/funcionalidades.md): as 45 ferramentas, uma a uma.
 
 ## O que já foi testado
 
 | Parte | Situação |
 | --- | --- |
-| Métricas | testadas com dados reais no Claude Code e no Codex |
+| Métricas do período | testadas com dados reais no Claude Code e no Codex |
+| Métricas por post, perfil, comparação e testes de características | só com um Zernio simulado; perfil e escrita usados no Claude Code e no Codex com uma pessoa fictícia |
 | Publicação em Page | texto, imagens, marcação, primeiro comentário, editar e apagar |
 | Agendamento | um post agendado e cancelado antes de sair |
 | Publicação no perfil pessoal | publicar na hora, só com um Zernio simulado |
-| Antigravity | não testado |
+| Antigravity | lista as ferramentas e as skills; não testado numa conversa inteira |
 | Documento, vídeo, enquete, repost, público, comentários e métricas de Page | só com um Zernio simulado; vídeo grande pode estourar o limite de processamento do plano grátis |
 | Plugin | instala no Claude Code e no Codex (configuração de teste); não usado numa conversa |
 

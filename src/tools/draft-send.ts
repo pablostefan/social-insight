@@ -1,7 +1,8 @@
 /** Envia o rascunho aprovado e acompanha o resultado. */
-import { canSend, type Draft, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
-import { parsePostUrn } from "../domain/posts";
+import { canSend, type Draft, MAX_PUBLISH_PER_DAY, SENT_TTL_MS, utcDayKey } from "../domain/drafts";
+import { parsePostUrn, type SavedPost } from "../domain/posts";
 import { assertSchedulable, formatSchedule } from "../domain/schedule";
+import { formatOf } from "../domain/traits";
 import { ZernioError } from "../zernio/api";
 import { type PostLeg, type ZernioPublishing, ZernioRejected } from "../zernio/publishing";
 import { type Context, fail, ok, zernioPublishing } from "./shared";
@@ -52,7 +53,8 @@ async function send(context: Context, api: ZernioPublishing, { draft, first, day
     return fail(`O Zernio recusou e nada foi publicado. ${error.message}`);
   }
   const status = draft.scheduledFor === undefined ? "enviando" : "agendado";
-  await context.connections.updateDraft(draft.id, { status, postId, lastError: undefined });
+  const expiresAt = (draft.scheduledFor ?? Date.now()) + SENT_TTL_MS;
+  await context.connections.updateDraft(draft.id, { status, postId, expiresAt, lastError: undefined });
   return ok({
     publicado: false,
     status,
@@ -87,6 +89,18 @@ export async function submitDraft(context: Context, draft: Draft) {
   return send(context, api, { draft: claimed, first, dayKey });
 }
 
+/** O que fica do rascunho depois que ele sai: texto, data, hora e ficha. */
+function published(draft: Draft, urn: string): SavedPost {
+  const time = draft.scheduledFor ?? draft.attemptAt ?? draft.sentAt;
+  return {
+    urn,
+    text: draft.preview,
+    origin: "zernio",
+    ...(time !== undefined && { publishedTime: time, publishedAt: utcDayKey(time) }),
+    traits: { confirmada: false, ...draft.traits, formato: formatOf(draft) },
+  };
+}
+
 async function finish(context: Context, draft: Draft, leg: PostLeg) {
   const postUrl = leg.platformPostUrl ?? undefined;
   const postUrn = parsePostUrn(leg.platformPostId ?? "") ?? parsePostUrn(postUrl ?? "") ?? undefined;
@@ -95,7 +109,7 @@ async function finish(context: Context, draft: Draft, leg: PostLeg) {
   if (postUrn && !draft.organizationUrn && !draft.destinations) {
     // falha ao memorizar (ex.: limite de posts) não muda o fato de já ter publicado
     await context.connections
-      .savePost({ urn: postUrn, text: draft.preview, origin: "zernio" })
+      .savePublished(published(draft, postUrn))
       .catch((error) => console.error("savePost após publicação", (error as Error).message));
   }
   return draftStatus(next ?? draft);

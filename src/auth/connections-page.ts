@@ -146,7 +146,18 @@ ${languageSelect(prefs.idioma)}
   return panel("<h2>Preferências</h2>", main);
 }
 
+function dataPanel({ csrf }: ConnectionsView) {
+  const side = `<h2>Seus dados</h2><p class="muted">Posts salvos, fichas, rascunhos, perfil de escrita, decisões, testes e preferências guardados aqui.</p>`;
+  const main = `<form method="post" action="/conexoes/dados/baixar">${hidden(csrf)}
+<p><button class="btn">Baixar meus dados</button></p></form><hr>
+<form method="post" action="/conexoes/dados/apagar">${hidden(csrf)}
+<p><label><input type="checkbox" name="confirmo" value="sim" required> Entendo que não dá para desfazer</label></p>
+<p><small class="muted">Não apaga nada no LinkedIn nem no Zernio. Posts agendados continuam na fila do Zernio.</small></p>
+<p><button class="btn danger">Apagar meus dados</button></p></form>`;
+  return panel(side, main);
+}
+
 export function connectionsPage(view: ConnectionsView, headers = new Headers()): Response {
-  const body = `<p class="title">Social Insight</p>${accountPanel(view)}${programsPanel(view)}${preferencesPanel(view)}`;
+  const body = `<p class="title">Social Insight</p>${accountPanel(view)}${programsPanel(view)}${preferencesPanel(view)}${dataPanel(view)}`;
   return htmlResponse("Conexões", CONNECTIONS_STYLES, body, headers);
 }

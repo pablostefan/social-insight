@@ -1,6 +1,6 @@
 # Plugin Social Insight
 
-Instala de uma vez o servidor MCP e duas skills (textos que ensinam a IA a fazer uma tarefa): `revisao-semanal` e `escrever-post`. Você precisa ter o seu servidor publicado (veja o [README](../README.md)). O pacote não leva tokens nem senhas: o login acontece no navegador.
+Instala de uma vez o servidor MCP e quatro skills (textos que ensinam a IA a fazer uma tarefa): `meu-perfil`, `pauta`, `escrever-post` e `revisao-semanal`. Você precisa ter o seu servidor publicado (veja o [README](../README.md)). O pacote não leva tokens nem senhas: o login acontece no navegador.
 
 ## Montar
 
@@ -44,8 +44,8 @@ Se você já tinha ligado o servidor direto no programa, remova essa ligação p
 
 | Programa | Situação |
 | --- | --- |
-| Claude Code | instalou numa configuração de teste, com as 2 skills e o servidor listados |
+| Claude Code | instalou numa configuração de teste, com as 2 skills da versão 0.4.0 e o servidor listados |
 | Codex | instalou numa configuração de teste e o servidor apareceu; login não testado |
-| Antigravity | só `agy plugin validate`; a instalação não foi testada |
+| Antigravity | só `agy plugin validate`; a instalação não foi testada. Com as skills e um servidor simulado postos à mão numa pasta, listou as 45 ferramentas e as 4 skills |
 
-Em nenhum dos três o plugin foi usado numa conversa, e o formulário de aprovação só foi visto no Claude Code.
+No Claude Code (plugin) e no Codex (skills postas à mão), uma pessoa fictícia usou perfil, escrita e rascunho com um Zernio simulado. Com o servidor publicado, o plugin ainda não foi usado numa conversa, e o formulário de aprovação só foi visto no Claude Code.

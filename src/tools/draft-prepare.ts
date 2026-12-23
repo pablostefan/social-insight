@@ -5,6 +5,7 @@ import { MAX_DOCUMENT_TITLE, type Media } from "../domain/media";
 import { applyMentions, findMentions, type ResolvedMention, reservedCharacters } from "../domain/mentions";
 import { buildPoll, checkOptions, checkReshare, type PollInput, type PostOptions } from "../domain/options";
 import { parseSchedule } from "../domain/schedule";
+import { mergeTraits, type TraitsInput } from "../domain/traits";
 import { ZernioError } from "../zernio/api";
 import type { ZernioPublishing } from "../zernio/publishing";
 import { loadMedia, type MediaInput } from "./draft-media";
@@ -23,6 +24,7 @@ export type DraftInput = {
   repostar?: string;
   sem_previa_de_link?: boolean;
   enquete?: PollInput;
+  ficha?: TraitsInput;
 };
 
 async function resolveMention(api: ZernioPublishing, accountId: string, token: string, url: string) {
@@ -176,6 +178,7 @@ async function buildDraft(context: Context, input: DraftInput): Promise<{ draft:
     idempotencyKey: crypto.randomUUID(),
     status: "pendente",
     validated: false,
+    ...(input.ficha && { traits: mergeTraits(undefined, input.ficha) }),
     createdAt: now,
     // um agendado precisa sobreviver até depois de sair
     expiresAt: (scheduledFor ?? now) + DRAFT_TTL_MS,

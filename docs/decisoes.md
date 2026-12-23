@@ -68,3 +68,56 @@ O dono pediu. O `lnkd.in` responde 301 e o endereço do post já traz `share-<id
 - **Decisão do dono:** `aprovacao_no_chat` e `sem_formulario`, desligados por padrão. Código preso ao conteúdo, uso único, 30 minutos.
 - **Risco aceito:** o servidor confia que o assistente só repete o código depois do "sim". Vale em qualquer programa conectado; cancelar não pede aprovação.
 - **Alternativa não escolhida por ora:** página de aprovação com passkey, que não depende do assistente.
+
+## 2026-12-23: ficha do post, baixar e apagar dados (Claude Code)
+
+- **Ficha no servidor:** características em lista fechada (assunto é livre, com sugestão dos já usados), para depois comparar com os números. A IA sugere e só a pessoa confirma.
+- **Nasce no rascunho e passa para o post** em `estado_da_publicacao`, com data e hora. O formato vem dos arquivos. A hora do agendado é a marcada, não a medida.
+- **Sem conclusões guardadas:** os [termos do LinkedIn](https://www.linkedin.com/legal/l/marketing-api-terms) incluem análises e derivados nos dados de métricas. Falta confirmar com o Zernio como isso se aplica aqui.
+- **`listar_posts` deixou de devolver o texto de todos:** economiza contexto e expõe menos texto ao modelo. Vem em `texto_de`.
+- **Baixar e apagar só na página**, com confirmação: um programa de IA não consegue apagar tudo. Os limites diários ficam, para apagar não virar um jeito de zerá-los.
+- **Sem posts de pessoas admiradas** (decisão do dono): o plugin não os traz por perfil, print nem colagem. Quem quiser pede na própria conversa. De fora entram só estudos de mercado, com fonte e data.
+
+## 2026-12-23: perfil de escrita (Claude Code)
+
+- **No servidor, não em arquivo:** o mesmo perfil vale nos três programas.
+- **Duas ferramentas**, `meu_perfil` (só lê) e `atualizar_perfil`: ler nunca pede permissão de escrita.
+- **O sim é na conversa, sem formulário:** nada sai do servidor e dá para desfazer. A skill `meu-perfil` manda mostrar antes.
+- **Exemplos inteiros só a pedido** (`com_exemplos`), para não gastar contexto em quem só quer conferir.
+- **Texto de terceiros não vira regra:** evita que um comentário ou uma página mude o jeito de escrever da pessoa.
+
+## 2026-12-23: método de escrita (Claude Code)
+
+- **Genérico:** história, objetivo, molde, final, limpeza e revisão rápida. Voz, exemplos e assuntos vêm só do perfil de cada pessoa.
+- **Final à parte:** na comparação às cegas com quatro textos, o perfil deixou o texto mais parecido com o autor, mas a versão sem perfil foi considerada melhor para gerar conversa. Amostra pequena.
+- **Crítico virou quatro perguntas**, com no máximo duas sugestões, sem ferramenta nem agente.
+- **O perfil vale mais que o tom das preferências**, para os três programas escolherem o mesmo.
+
+## 2026-12-23: comparar características e decidir (Claude Code)
+
+- **Normal da pessoa:** mediana dos outros posts dela, sem média de mercado. A estimativa é puxada para zero com n/(n+4); o 4 é prudência, a ajustar com o uso.
+- **28 dias ou mais, no acumulado:** o Zernio descreve leitura de um post dia a dia, mas ainda não a vimos com post real. Se funcionar, a comparação passa a ser com 7 dias de vida.
+- **Só fichas confirmadas**, para o palpite da IA não virar dado.
+- **"Tende a funcionar" ainda não existe:** exige um teste favorável (próxima etapa). Até lá, no máximo "pista".
+- **Conta refeita a cada pedido.** Fica guardada só a decisão da pessoa, e quem decide é ela.
+
+## 2026-12-23: pauta (Claude Code)
+
+- **Só skill, sem ferramenta nova:** usa o perfil, as decisões e o teste em andamento, e não gasta leitura de métricas.
+- **Cada ideia leva uma etiqueta só**, e o teste em andamento vem primeiro.
+
+## 2026-12-23: testes de características (Claude Code)
+
+- **Critério único, fixado no código:** 4 posts com e 4 sem, 16 comparações, favorável com 13 ou mais. Sem diferença real, isso acontece por sorte em 7 das 70 ordens possíveis (10%); há teste que confere a conta.
+- **O lado de cada post sai da ficha confirmada**, sem a pessoa marcar nada, e só contam posts depois do início.
+- **Um teste por vez** e sem resultado parcial, para a sorte não parecer efeito: `o_que_funciona` ignora os posts do teste em andamento.
+- **Ao encerrar, os posts de cada lado ficam fixados:** mudar uma ficha depois não muda o resultado. O teste só aparece na lista enquanto os 8 posts estiverem entre os 40 lidos.
+- **"Tende a funcionar"** exige 6 posts, 5 em cada 6 acima do normal e o teste favorável, no mesmo objetivo.
+- **Estudos de mercado ficam no plugin**, com fonte, data e amostra, e servem só de ideia. Não achamos estudo confiável sobre abertura.
+
+## 2026-12-23: texto com cara de gente (Claude Code)
+
+- **Duas partes:** o guia `humanizar.md` cuida do que depende de juízo (fato, sentimento, opinião), e `revisar_texto` aponta o que dá para conferir por regra, igual nos três programas.
+- **Aponta, não corrige:** reescrita automática trocaria uma marca por outra e poderia mudar o sentido.
+- **O jeito da pessoa vence:** o que aparece nos exemplos do perfil não é acusado.
+- **Não é detector de IA** e não promete enganar um.

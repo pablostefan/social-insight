@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { decrypt, encrypt } from "./auth/crypto";
 import { revokeZernio, type ZernioTokens, zernioClient } from "./auth/zernio";
+import type { Decision, Decisions } from "./domain/comparison";
 import {
   canSend,
   DAILY_LIMITS,
@@ -10,10 +11,14 @@ import {
   type LimitedAction,
   MAX_PUBLISH_PER_DAY,
   RESEND_WINDOW_MS,
+  SENT_TTL_MS,
 } from "./domain/drafts";
+import { activeOf, type Experiment, endOf, isCarded, keyOf } from "./domain/experiment";
 import type { Media } from "./domain/media";
+import { exportOf } from "./domain/personal-data";
 import type { SavedPost } from "./domain/posts";
 import { mergePreferences, type Preferences } from "./domain/preferences";
+import { EMPTY_PROFILE, mergeProfile, type Profile, type ProfilePatch } from "./domain/profile";
 import type { Env } from "./env";
 import {
   type Access,
@@ -33,6 +38,12 @@ export const READS_PER_HOUR = 100;
 type StoredPreferences = Partial<Preferences> & { fusoVale?: boolean };
 type ChatApproval = { codigo: string; hash: string; expiresAt: number };
 const MAX_POSTS = 500;
+const MAX_DECISIONS = 300;
+const MAX_EXPERIMENTS = 100;
+/** O que a pessoa escreveu ou escolheu; tokens e limites diários ficam de fora. */
+const PERSONAL_PREFIXES = ["post:", "draft:", "upload:", "chat:"];
+/** O armazenamento apaga no máximo 128 chaves por vez. */
+const DELETE_BATCH = 128;
 const APPROVAL_TTL_MS = 10 * 60_000;
 /** Uma mudança "em andamento" há mais que isto foi interrompida. */
 const STALE_CHANGE_MS = 60_000;
@@ -251,13 +262,22 @@ export class Connections extends DurableObject<Env> {
     return true;
   }
 
-  // Só identificador, data e apelido. Métricas nunca são guardadas (regra de 48 h do LinkedIn).
-  async savePost(post: SavedPost): Promise<void> {
+  // Identificador, data, apelido, texto e ficha. Métricas nunca são guardadas (regra de 48 h do LinkedIn).
+  async savePost(post: SavedPost): Promise<SavedPost> {
     const key = `post:${post.urn}`;
     const known = await this.ctx.storage.get<SavedPost>(key);
     if (!known && (await this.listPosts()).length >= MAX_POSTS)
-      throw new Error(`Já há ${MAX_POSTS} posts salvos. Remova algum antes.`);
-    await this.ctx.storage.put(key, { ...known, ...post });
+      throw new RangeError(`Já há ${MAX_POSTS} posts salvos. Remova algum antes.`);
+    const merged = { ...known, ...post };
+    await this.ctx.storage.put(key, merged);
+    return merged;
+  }
+
+  /** O post que acabou de sair. A ficha já corrigida no post vale mais que a do rascunho. */
+  async savePublished(post: SavedPost): Promise<void> {
+    const known = await this.ctx.storage.get<SavedPost>(`post:${post.urn}`);
+    const traits = known?.traits ? { formato: post.traits?.formato, ...known.traits } : post.traits;
+    await this.savePost({ ...post, traits });
   }
 
   async listPosts(): Promise<SavedPost[]> {
@@ -266,6 +286,80 @@ export class Connections extends DurableObject<Env> {
 
   async removePost(urn: string): Promise<boolean> {
     return this.ctx.storage.delete(`post:${urn}`);
+  }
+
+  async exportData() {
+    const testes = await this.listExperiments();
+    const data = { posts: await this.listPosts(), drafts: await this.listDrafts(), testes };
+    return exportOf({
+      ...data,
+      uploads: [...(await this.ctx.storage.list<PendingUpload>({ prefix: "upload:" })).values()],
+      preferencias: await this.getPreferences(),
+      perfil: await this.getProfile(),
+      decisoes: await this.getDecisions(),
+    });
+  }
+
+  async getProfile(): Promise<Profile> {
+    return (await this.ctx.storage.get<Profile>("profile")) ?? EMPTY_PROFILE;
+  }
+
+  /** O limite depende do que já está guardado: a recusa volta como texto, para o modelo corrigir. */
+  async updateProfile(patch: ProfilePatch): Promise<{ profile: Profile } | { error: string }> {
+    try {
+      const profile = mergeProfile(await this.getProfile(), patch, () => crypto.randomUUID().slice(0, 8));
+      await this.ctx.storage.put("profile", profile);
+      return { profile };
+    } catch (error) {
+      if (error instanceof RangeError) return { error: error.message };
+      throw error;
+    }
+  }
+
+  async getDecisions(): Promise<Decisions> {
+    return (await this.ctx.storage.get<Decisions>("decisions")) ?? {};
+  }
+
+  async decide(key: string, decision: Decision | null): Promise<Decisions> {
+    const { [key]: _before, ...others } = await this.getDecisions();
+    const next = decision ? { ...others, [key]: decision } : others;
+    if (Object.keys(next).length > MAX_DECISIONS) throw new RangeError("Há decisões demais. Apague alguma antes.");
+    await this.ctx.storage.put("decisions", next);
+    return next;
+  }
+
+  async listExperiments(): Promise<Experiment[]> {
+    return (await this.ctx.storage.get<Experiment[]>("experiments")) ?? [];
+  }
+
+  /** Um teste por vez: com dois, não dá para saber qual mudança pesou. */
+  async startExperiment(experiment: Experiment): Promise<boolean> {
+    const all = await this.listExperiments();
+    if (activeOf(all)) return false;
+    await this.decide(keyOf(experiment), "testar");
+    await this.ctx.storage.put("experiments", [...all, experiment].slice(-MAX_EXPERIMENTS));
+    return true;
+  }
+
+  async endExperiment(decision: Decision | null): Promise<Experiment | null> {
+    const all = await this.listExperiments();
+    const active = activeOf(all);
+    if (!active) return null;
+    const ended = endOf(active, (await this.listPosts()).filter(isCarded), decision, Date.now());
+    await this.ctx.storage.put(
+      "experiments",
+      all.map((experiment) => (experiment.id === active.id ? ended : experiment)),
+    );
+    return ended;
+  }
+
+  /** Apaga posts, rascunhos, perfil, decisões, testes e preferências; devolve quantos posts havia. */
+  async eraseData(): Promise<number> {
+    const posts = (await this.listPosts()).length;
+    const keys = ["preferences", "profile", "decisions", "experiments"];
+    for (const prefix of PERSONAL_PREFIXES) keys.push(...(await this.ctx.storage.list({ prefix })).keys());
+    for (let i = 0; i < keys.length; i += DELETE_BATCH) await this.ctx.storage.delete(keys.slice(i, i + DELETE_BATCH));
+    return posts;
   }
 
   private async storedPreferences(): Promise<StoredPreferences | undefined> {
@@ -364,7 +458,9 @@ export class Connections extends DurableObject<Env> {
   async claimRetry(id: string, publishDay: string): Promise<Draft | null> {
     const current = await this.getDraft(id);
     if (current?.status !== "falhou") return null;
-    const patch = { status: "enviando" as const, scheduledFor: undefined, publishDay, lastError: undefined };
+    const now = Date.now();
+    const sent = { status: "enviando" as const, attemptAt: now, expiresAt: now + SENT_TTL_MS };
+    const patch = { ...sent, scheduledFor: undefined, publishDay, lastError: undefined };
     return this.updateDraft(id, patch);
   }
 

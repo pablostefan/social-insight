@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 2026-12-23. `npm run check`: 150 testes passando.
+Atualizado em 2026-12-23. `npm run check`: 210 testes passando.
 
 ## Feito
 
@@ -147,7 +147,48 @@ só 302 (causa não confirmada). A tela logada não foi aberta no endereço publ
 Imagens, marcação e primeiro comentário como "provado na Page" vêm do relato na conversa do projeto, sem
 registro anterior neste arquivo.
 
+## Ficha do post e dados da pessoa (2026-12-23)
+
+Branch `claude/ficha-do-post`, só local, só Zernio simulado, sem deploy. `classificar_post` (37 ferramentas), `ficha` em
+`preparar_post`, `texto_de` em `listar_posts`, baixar e apagar dados em `/conexoes`. `npm run check`: 161 testes.
+Leitura no Zernio real (só leitura): o catálogo lista, por post e por dia, `follows`, `profileViews` e `sends`; não visto com post
+real, porque os 21 posts da conta voltam `post_not_found` e os publicados fora ainda não foram importados.
+Próxima etapa: prova com perfil fictício nos três programas, depois do deploy.
+
+## Perfil de escrita (2026-12-23)
+
+Mesma branch, mesmas condições. `meu_perfil` e `atualizar_perfil` (39 ferramentas) e a skill `meu-perfil`; `escrever-post` lê o
+perfil antes de escrever. `npm run check`: 166 testes. Falta ver o mesmo perfil em dois programas de verdade, o que depende de deploy.
+
+## Método de escrita (2026-12-23)
+
+`plugin/skills/escrever-post/references/metodo.md`; plugin 0.5.0. Só texto de skill: falta a pessoa aprovar um rascunho feito com ele.
+
+## Comparação e decisões (2026-12-23)
+
+`o_que_funciona` e `decidir_caracteristica` (41 ferramentas); a lista está na skill `revisao-semanal`. `npm run check`: 174 testes, só
+simulado. A resposta real do Zernio para um post que ele não conhece, nesta leitura, ainda não foi vista. Tudo sem commit.
+
+## Testes de características (2026-12-23)
+
+`iniciar_teste`, `acompanhar_teste` e `encerrar_teste` (44 ferramentas); `references/testes.md` e `references/estudos.md` na skill
+`revisao-semanal`. `npm run check`: 183 testes. Fora do conjunto pedido para deploy (etapas 1 a 4).
+Skill `pauta` (só texto, usa as ferramentas que já existem), também fora desse conjunto.
+
+## Texto com cara de gente, prova e auditoria (2026-12-23)
+
+`revisar_texto` (45 ferramentas) e `references/humanizar.md`; `preparar_post` devolve `marcasDeIa`. Tudo local, sem commit nem deploy.
+Prova com uma pessoa fictícia e Zernio simulado: no Claude Code, perfil, lista, início de teste, pauta e rascunho; no Codex, rascunho.
+No Antigravity só a lista de ferramentas: sem tela, ele recusa ferramentas que pedem permissão.
+Comparação às cegas de 4 pares de textos (3 histórias), 2 juízes de IA, 2 ordens: "menos IA" 14 de 16 para o plugin, "mais dela" 13 de
+16, "mais conversa" 13 de 16. Amostra pequena e juízes de IA: não prova resultado no LinkedIn. A pergunta final foi a parte mais
+criticada, e o método passou a tratá-la como opcional; essa mudança não foi comparada de novo.
+Limite conhecido: o Codex ainda acrescentou frases que a pessoa não contou; a skill manda cortar ou avisar ("Acrescentei: ...").
+Auditoria de código e de skills: achados corrigidos. O principal era uma expressão em `ai-signs.ts` que travava com hashtags coladas.
+
 ## Próximo passo
+
+Commit e deploy, quando o dono pedir. Depois, os testes reais abaixo.
 
 Testes reais que faltam (tabela "Provado" na referência).
 

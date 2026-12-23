@@ -1,6 +1,6 @@
 # Funcionalidades, permissões e limites
 
-Referência única das 36 ferramentas MCP do Social Insight. Conferida no código e nas fontes em 2026-12-23. O caminho é: assistente → nosso servidor MCP → API do Zernio → LinkedIn.
+Referência única das 45 ferramentas MCP do Social Insight. Conferida no código e nas fontes em 2026-12-23. O caminho é: assistente → nosso servidor MCP → API do Zernio → LinkedIn.
 
 ## Permissões
 
@@ -34,12 +34,21 @@ Cada nível acima de Base soma ao anterior. "Com." não depende de "Pub.".
 | `resumo_do_periodo` | impressões, alcance, reações, comentários, compartilhamentos, salvamentos, envios e seguidores | Base | não | Real |
 | `serie_diaria` | impressões e seguidores por dia; alcance opcional | Base | não | Real |
 | `salvar_post` | guarda id, data, apelido e texto colado | Base | não | Real |
-| `listar_posts` | lista os salvos, sem métricas | Base | não | Real |
+| `listar_posts` | lista os salvos com a ficha e os assuntos já usados, sem métricas; o texto só vem dos pedidos em `texto_de` | Base | não | Real; ficha e `texto_de`: Simulado |
+| `classificar_post` | guarda a ficha de um post salvo: assunto, abertura, final, formato e objetivo | nenhuma | não | Simulado |
+| `o_que_funciona` | compara as características dos posts com ficha confirmada e 28 dias ou mais com o normal da própria pessoa | Base | não | Simulado |
+| `decidir_caracteristica` | guarda o que a pessoa decidiu: usar, testar ou não usar | nenhuma | não, mas só a pedido dela | Simulado |
+| `iniciar_teste` | começa o teste de uma característica: 4 posts com ela e 4 sem | nenhuma | não, mas só com o sim dela | Simulado |
+| `acompanhar_teste` | próximo post do teste e, no fim, o resultado | Base | não | Simulado |
+| `encerrar_teste` | encerra com a decisão da pessoa | nenhuma | não, mas só a pedido dela | Simulado |
 | `remover_post` | tira da lista salva (não mexe no LinkedIn) | Base | não | Real |
-| `desempenho_post` | números de um post desde a publicação | Base | não | Real |
-| `comparar_posts` | vários posts lado a lado | Base | não | Real |
+| `desempenho_post` | números de um post desde a publicação | Base | não | Simulado; no real, os posts da conta testada voltaram "não encontrado" |
+| `comparar_posts` | vários posts lado a lado | Base | não | Simulado; no real, os posts da conta testada voltaram "não encontrado" |
 | `quando_postar` | desempenho por dia e hora e vida útil do post | Base | não | Simulado |
 | `preferencias` | fuso, idioma e tom | nenhuma | não | Local |
+| `meu_perfil` | lê o perfil de escrita: quem é, público, objetivo, temas, o que evitar, regras, exemplos, decisões e teste em andamento | nenhuma | não | Simulado |
+| `atualizar_perfil` | muda o perfil de escrita, depois do sim da pessoa na conversa | nenhuma | não | Simulado |
+| `revisar_texto` | aponta marcas de texto de IA e poupa o que a pessoa faz nos exemplos dela; `preparar_post` repete o aviso em `marcasDeIa` | nenhuma | não | Simulado |
 
 ## Escrever, publicar e agendar
 
@@ -102,6 +111,10 @@ Precisam de uma conta no Zernio conectada **como a Page** (uma segunda conta, qu
 | `ver_reacoes` | quem reagiu a um post de Page | Base | não | Simulado |
 | `seguidores_de_empresa` | seguidores de qualquer página de empresa (não precisa da Page) | Base | não | Simulado |
 
+## Seus dados
+
+Em `/conexoes`, a pessoa baixa ou apaga posts salvos, fichas, rascunhos, perfil de escrita, decisões, testes e preferências (Simulado). Nenhuma ferramenta faz isso: só ela, na página. Apagar não mexe no LinkedIn nem no Zernio, e um agendado continua na fila do Zernio.
+
 ## Fora do projeto
 
 LinkedIn Ads e mensagem privada.
@@ -119,9 +132,14 @@ LinkedIn Ads e mensagem privada.
 | `enviar_midia` com `url` | 10 por dia | `src/domain/drafts.ts` |
 | Leituras no Zernio | 100 por hora | `src/connections.ts` |
 | Vídeo | 100 MB | `src/domain/media.ts` |
-| Rascunho | expira em 7 dias | `src/domain/drafts.ts` |
-| Reenvio de envio sem resposta | até 23 horas, mesma chave | idem |
-| Prévia do formulário | 4.000 caracteres | idem |
+| Rascunho | expira em 7 dias; depois de enviado, 30 dias a partir da saída | `src/domain/drafts.ts` |
+| Textos por `listar_posts` | 5 | `src/tools/posts.ts` |
+| Perfil de escrita | 20 regras de 200 caracteres, 5 exemplos de 3.000, 10 temas, 15 itens a evitar | `src/domain/profile.ts` |
+| `o_que_funciona` | 40 posts por pedido, uma leitura cada, mais 24 de testes antigos; começa com 5 posts e só estima com 3 na linha | `src/tools/comparison.ts`, `src/domain/comparison.ts` |
+| Teste | um por vez, 8 posts, favorável com 13 de 16 comparações | `src/domain/experiment.ts` |
+| Assunto da ficha | 40 caracteres | `src/domain/traits.ts` |
+| Reenvio de envio sem resposta | até 23 horas, mesma chave | `src/domain/drafts.ts` |
+| Prévia do formulário | 4.000 caracteres | `src/domain/drafts.ts` |
 | Agendamento | de 5 minutos a 365 dias; alterar até 2 minutos antes | `src/domain/schedule.ts` |
 | Destinos por post | 5 | `src/tools/publishing.ts` |
 | Período das métricas | 366 dias; com alcance diário, 31 | `src/tools/period.ts` |
