@@ -125,6 +125,10 @@ Programa com formulário precisa usá-lo: o chat só vale se o formulário volta
 
 Nova `/conexoes` (dois painéis por linha, uma autorização só), branch `claude/tela-conexoes`, só local, sem deploy. Não testada com o Zernio real.
 
+## Page, interações e resposta automática (2026-12-23)
+
+Branch `claude/linkedin-page-interacoes`, só local, só Zernio simulado. `docs/pagina-e-interacoes.md`.
+
 ## Próximo passo
 
 Dono aprovar o deploy das correções; depois, testes reais que faltam (perfil, agendado, arquivos, comentários).

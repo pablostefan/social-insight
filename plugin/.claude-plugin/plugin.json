@@ -1,7 +1,7 @@
 {
   "name": "social-insight",
   "description": "Métricas e publicação no seu LinkedIn pessoal pelo Zernio, com a sua aprovação (formulário ou botão no chat). Skills de revisão semanal e de escrita de post.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "author": {
     "name": "Pablo Stefan"

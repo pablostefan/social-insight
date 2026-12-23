@@ -35,6 +35,9 @@ export const publishing = {
   defaultPage: false,
   publishedPage: false,
   failComment: 0,
+  /** Segunda conta do Zernio, conectada como a Page. */
+  pageAccount: false,
+  automations: [] as Record<string, unknown>[],
   commentKeys: [] as (string | null)[],
   jobStatus: "succeeded",
   badMedia: false,
@@ -47,6 +50,8 @@ export const publishing = {
     this.defaultPage = false;
     this.publishedPage = false;
     this.failComment = 0;
+    this.pageAccount = false;
+    this.automations = [];
     this.commentKeys = [];
     this.jobStatus = "succeeded";
     this.badMedia = false;
@@ -265,7 +270,7 @@ function afterPublish(url: URL, method: string, raw: string, key: string | null)
     if (publishing.failComment) return error(publishing.failComment, "server_error");
   }
   if (method === "POST" && path === "/v2/comments") return commented(body, ["accountId", "postId", "text"]);
-  if (method === "POST" && path === "/v2/comments/c1/replies") return commented(body, ["text"]);
+  if (method === "POST" && path === "/v2/comments/c1/replies") return commented(body, ["text", "mentionAuthor"]);
   if (method === "GET" && path === "/v2/metrics/posts") return grouped(url.searchParams);
   if (method === "POST" && path === "/v2/media/validations")
     return Response.json(
@@ -275,9 +280,41 @@ function afterPublish(url: URL, method: string, raw: string, key: string | null)
     );
 }
 
+function automation(url: URL, method: string, body: Record<string, unknown>): Response {
+  const [, , , automationId, action] = url.pathname.split("/");
+  if (method === "GET") return Response.json({ data: publishing.automations });
+  if (method === "POST" && !automationId) {
+    const unknown = extra(body, ["name", "trigger", "graph"]);
+    if (unknown) return error(400, "unknown_field", unknown);
+    publishing.automations.push({ id: "auto-1", status: "active", version: "1", ...body });
+    return Response.json({ id: "auto-1" }, { status: 201 });
+  }
+  const found = publishing.automations.find((a) => a.id === automationId);
+  if (!found) return error(404, "automation_not_found");
+  if (method === "DELETE") publishing.automations.length = 0;
+  else if (action) found.status = action === "pause" ? "paused" : "active";
+  else Object.assign(found, body);
+  return Response.json({ id: automationId });
+}
+
+function engagement(url: URL, method: string, body: Record<string, unknown>): Response | undefined {
+  const path = url.pathname;
+  if (path.startsWith("/v2/automations")) return automation(url, method, body);
+  if (/\/posts\/[^/]+\/like$/.test(path) || /^\/v2\/comments\/c1$/.test(path)) {
+    publishing.actions.push({ name: `${method} ${path.endsWith("like") ? "like" : "comment"}`, body });
+    return Response.json({ id: "c1", liked: true });
+  }
+  if (/\/reactions$/.test(path))
+    return Response.json({ total: 1, data: [{ reactionType: "LIKE", from: { urn: "u", name: "Ana|x" } }] });
+  if (path.endsWith("/organization-lookups"))
+    return Response.json({ id: "9", urn: "urn:li:organization:9", name: "Marca", followerCount: null });
+}
+
 /** `undefined`: não é rota de publicação. */
 export function fakePublishing(url: URL, method: string, raw: string, request: Request): Response | undefined {
   const path = url.pathname;
+  const extraRoute = engagement(url, method, raw ? (JSON.parse(raw) as Record<string, unknown>) : {});
+  if (extraRoute) return extraRoute;
   const after = afterPublish(url, method, raw, request.headers.get("Idempotency-Key"));
   if (after) return after;
   if (method === "GET" && path === "/v2/posts") return published(url);
@@ -286,6 +323,10 @@ export function fakePublishing(url: URL, method: string, raw: string, request: R
   if (post && (method === "PATCH" || method === "DELETE")) return change(method, post, raw);
   if (method === "GET" && path === "/v2/accounts/conta-1/profile-lookups") return lookup(url);
   if (method === "GET" && path === "/v2/accounts/conta-1/destinations") return destinations();
+  if (method === "GET" && path === "/v2/accounts/conta-page/destinations")
+    return Response.json({
+      data: [{ id: "555", name: "Page de Teste", urn: "urn:li:organization:555", isDefault: true }],
+    });
   if (!path.startsWith("/v2/posts")) return undefined;
   if (method !== "POST" || (path !== "/v2/posts" && path !== "/v2/posts/validations"))
     return error(404, "route_not_found");

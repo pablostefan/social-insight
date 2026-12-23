@@ -150,5 +150,13 @@ export function canSend(draft: Draft, now: number): boolean {
 }
 
 /** Mudanças no que já está no ar, por dia (UTC): freio para um assistente enganado. */
-export const DAILY_LIMITS = { editar: 5, apagar: 3, comentar: 10, importar_arquivo: 10 } as const;
+export const DAILY_LIMITS = {
+  editar: 5,
+  apagar: 3,
+  comentar: 10,
+  importar_arquivo: 10,
+  curtir: 20,
+  apagar_comentario: 5,
+  resposta_automatica: 3,
+} as const;
 export type LimitedAction = keyof typeof DAILY_LIMITS;

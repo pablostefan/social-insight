@@ -52,7 +52,7 @@ Para quando o programa não mostra o formulário. Liga só com `"aprovacaoNoChat
 
 **Programa com formulário precisa usá-lo.** Se ele declara formulário, `"pedir"` e `sem_formulario` mostram o formulário primeiro. O chat só é liberado se o formulário voltar cancelado em menos de 2 s, sinal de que o programa o cancelou sozinho (controle remoto). **É uma aproximação:** o protocolo responde `cancel` também quando você cancela, então um Esc muito rápido conta como automático, e um programa lento para cancelar perde o botão. O tempo é `AUTO_CANCEL_MS` em `src/tools/chat-approval.ts`.
 
-**Freios por dia (UTC):** 3 publicações ou reenvios, 5 edições, 3 exclusões, 10 comentários.
+**Freios por dia (UTC):** 3 publicações ou reenvios, 5 edições, 3 exclusões, 10 comentários, 20 curtidas, 5 comentários apagados, 3 respostas automáticas. Page e interações: `pagina-e-interacoes.md`.
 
 ## Post em uma Page
 
