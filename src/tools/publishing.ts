@@ -1,5 +1,6 @@
 import { acceptedContent, inputResponse, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { MAX_COUNTRIES, STAFF_RANGES } from "../domain/audience";
 import {
   approvalHash,
   canSend,
@@ -11,6 +12,7 @@ import {
   validateDraftText,
 } from "../domain/drafts";
 import { MAX_DOCUMENT_TITLE, MAX_IMAGES } from "../domain/media";
+import { MAX_POLL_OPTION, MAX_POLL_QUESTION } from "../domain/options";
 import { formatSchedule } from "../domain/schedule";
 import type { Props } from "../env";
 import {
@@ -33,7 +35,13 @@ const PUBLISH = choice("Publicar", "Não publicar", "Publicar este post?");
 const SCHEDULE = choice("Agendar", "Não agendar", "Agendar este post?");
 
 export const MEDIA_INPUT = z
-  .array(z.object({ id: z.string().min(1).max(100), descricao: z.string().max(1000).optional() }))
+  .array(
+    z.object({
+      id: z.string().min(1).max(100),
+      descricao: z.string().max(1000).optional(),
+      capa: z.string().min(1).max(100).optional().describe("Id de uma imagem para a capa do vídeo"),
+    }),
+  )
   .max(MAX_IMAGES);
 
 export const CHAT_FIELD = {
@@ -52,6 +60,44 @@ export const DRAFT_FIELDS = {
   midia: MEDIA_INPUT.optional(),
   titulo_documento: z.string().max(MAX_DOCUMENT_TITLE).optional(),
   agendar_para: z.string().max(40).optional(),
+};
+
+const LIST = z.array(z.string().min(1).max(100)).max(50).optional();
+const COUNTRIES = z.array(z.string().length(2)).max(MAX_COUNTRIES).optional();
+
+const NEW_POST_FIELDS = {
+  destinos: z
+    .array(z.string().regex(/^(perfil|\d{1,20})$/))
+    .min(1)
+    .max(5)
+    .optional()
+    .describe('Mesmo post em vários lugares: "perfil" e/ou números de Pages. A aprovação vale só para essa lista.'),
+  publico: z
+    .object({
+      paises: COUNTRIES,
+      locais: LIST.describe("Ids geo do LinkedIn"),
+      idiomas: LIST.describe("Como pt-BR"),
+      setores: LIST,
+      funcoes: LIST,
+      senioridades: LIST,
+      tamanho_empresa: z.array(z.enum(STAFF_RANGES)).optional(),
+      graus: LIST,
+      areas_estudo: LIST,
+      escolas: LIST,
+    })
+    .strict()
+    .optional()
+    .describe("Só Page. Os campos que não são países ou idiomas levam ids do LinkedIn informados pela pessoa."),
+  paises_visiveis: COUNTRIES.describe("Só Page: apenas seguidores destes países veem."),
+  repostar: z.string().max(2000).optional().describe("Link ou URN do post a repostar com este texto. Sem arquivos."),
+  sem_previa_de_link: z.boolean().optional(),
+  enquete: z
+    .object({
+      pergunta: z.string().max(MAX_POLL_QUESTION),
+      opcoes: z.array(z.string().max(MAX_POLL_OPTION)).min(2).max(4),
+      duracao_dias: z.number().int().optional().describe("1, 3, 7 (padrão) ou 14"),
+    })
+    .optional(),
 };
 
 function registerEnsaio(server: McpServer, context: Context, props: Props, opts: PublishingOptions) {
@@ -100,7 +146,7 @@ function registerPreparar(server: McpServer, context: Context) {
       description:
         "Confere e salva um rascunho de post (expira em 7 dias). Não publica nada. " +
         "Para marcar, escreva @[link do perfil ou da empresa no LinkedIn]. " +
-        "Arquivos: ids de enviar_midia (imagens, ou um vídeo, ou um PDF). " +
+        "Arquivos: ids de enviar_midia (imagens, ou um vídeo, ou um documento PDF, Word ou PowerPoint). " +
         "Para agendar, agendar_para em horário de Brasília (AAAA-MM-DDTHH:MM).",
       inputSchema: z.object({
         texto: z.string().max(MAX_POST_LENGTH),
@@ -109,6 +155,7 @@ function registerPreparar(server: McpServer, context: Context) {
           .regex(/^\d{1,20}$/)
           .optional(),
         ...DRAFT_FIELDS,
+        ...NEW_POST_FIELDS,
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },

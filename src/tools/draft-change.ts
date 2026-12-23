@@ -1,5 +1,6 @@
 /** Alterar e cancelar um post que já está na fila do Zernio. */
 import { DRAFT_TTL_MS, type Draft, formatApprovalMessage, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
+import { checkOptions } from "../domain/options";
 import { CHANGE_LOCK_MS, parseSchedule } from "../domain/schedule";
 import { ZernioError } from "../zernio/api";
 import { ZernioRejected } from "../zernio/publishing";
@@ -52,6 +53,8 @@ export async function proposeChange(context: Context, draft: Draft, change: Chan
     ...(await newMedia(context, draft, change)),
     ...(change.agendar_para !== undefined && { scheduledFor: parseSchedule(change.agendar_para, Date.now()) }),
   };
+  checkOptions(next);
+  next.warnings.push(...(next.media ?? []).flatMap((m) => m.warnings ?? []));
   next.expiresAt = (next.scheduledFor ?? Date.now()) + DRAFT_TTL_MS;
   // arquivos que não mudam já foram conferidos, e o endereço do envio pode ter expirado
   const check = change.midia ? next : { ...next, media: undefined };
@@ -68,6 +71,7 @@ export const cancelMessage = (draft: Draft) =>
     warnings: [],
     scheduledFor: draft.scheduledFor,
     media: draft.media,
+    options: draft,
   });
 
 /** Só uma mudança por vez em cada agendado: cancelar duas vezes devolveria a vaga de outro post. */

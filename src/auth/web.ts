@@ -8,7 +8,7 @@ import {
   type Preferences,
 } from "../domain/preferences";
 import { allowedUserId, type Env, type Props } from "../env";
-import { ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../zernio/oauth";
+import { ZERNIO_COMMENT_SCOPES, ZERNIO_SCOPES, ZERNIO_WRITE_SCOPES } from "../zernio/oauth";
 import { randomToken, sha256, sign, verify } from "./crypto";
 import { cookie, escapeHtml, page, readCookie, redirect } from "./http";
 import { type Identity, revokeZernio, zernioAuthorizeUrl, zernioLogin } from "./zernio";
@@ -30,8 +30,11 @@ const connectionsOf = (env: Env, userId: string) => env.CONNECTIONS.get(env.CONN
 
 const wantsPublishing = (env: Env) => connectionsOf(env, allowedUserId(env)).wantsPublishing();
 
-/** Quem ativou a publicação continua com ela ao entrar de novo, por qualquer caminho. */
-const loginScope = async (env: Env) => ((await wantsPublishing(env)) ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES);
+/** Quem ativou a publicação ou os comentários continua com eles ao entrar de novo, por qualquer caminho. */
+async function loginScope(env: Env) {
+  if (await connectionsOf(env, allowedUserId(env)).wantsComments()) return ZERNIO_COMMENT_SCOPES;
+  return (await wantsPublishing(env)) ? ZERNIO_WRITE_SCOPES : ZERNIO_SCOPES;
+}
 
 const lostCookie = (env: Env) =>
   `<p>O navegador não devolveu o cookie deste login, ou o login passou de 10 minutos.</p>
@@ -50,6 +53,7 @@ const routes: Record<string, (request: Request, env: WebEnv) => Promise<Response
   "GET /conexoes": showConnections,
   "POST /conexoes/preferencias": savePreferences,
   "POST /conexoes/publicacao/ativar": enablePublishing,
+  "POST /conexoes/comentarios/ativar": enableComments,
   "POST /conexoes/publicacao/desativar": disablePublishing,
   "POST /conexoes/zernio/desconectar": disconnect,
 };
@@ -77,11 +81,12 @@ export async function handleWeb(request: Request, env: WebEnv): Promise<Response
   }
 }
 
-const consentText = (publishes: boolean) =>
+const consentText = (publishes: boolean, comments: boolean) =>
   publishes
     ? `<p>O app poderá ler métricas e publicar posts de texto. Cada publicação pede a sua aprovação num
 formulário, que depende de o app mostrá-lo de verdade: autorize só programas em que você confia.
-Permissões no Zernio: <code>${ZERNIO_WRITE_SCOPES}</code>.</p>`
+Permissões no Zernio: <code>${comments ? ZERNIO_COMMENT_SCOPES : ZERNIO_WRITE_SCOPES}</code>.
+${comments ? "Também poderá ler e responder comentários, com a sua aprovação." : ""}</p>`
     : `<p>O app consulta o Zernio com as permissões <code>${ZERNIO_SCOPES}</code> (ver contas conectadas e
 métricas), sem publicar nada. Se você ativar a publicação depois, este app também poderá pedir para publicar,
 sempre com a sua aprovação.</p>`;
@@ -93,10 +98,11 @@ async function showConsent(request: Request, env: WebEnv): Promise<Response> {
   const details = await oauth.describeConsent(authRequest);
   const consent = await oauth.beginConsent(authRequest);
   const publishes = await wantsPublishing(env);
+  const comments = await connectionsOf(env, allowedUserId(env)).wantsComments();
   return page(
     "Autorizar aplicativo",
     `<p>Permitir que <strong>${escapeHtml(details.clientName)}</strong> ${publishes ? "leia as suas métricas e publique" : "leia as suas métricas"}?</p>
-${consentText(publishes)}
+${consentText(publishes, comments)}
 <p>${details.clientDomain ? `Publicado por <strong>${escapeHtml(details.clientDomain)}</strong>.` : "O app se registrou sozinho; o nome não é verificado."}
 O acesso será enviado para <strong>${escapeHtml(details.redirectHost)}</strong>.</p>
 ${details.redirectIsLoopback ? "<p>É um app no seu computador. Continue só se foi você que acabou de iniciar o login.</p>" : ""}
@@ -233,12 +239,31 @@ ${actionForm("/conexoes/publicacao/ativar", csrf, "Ativar publicação")}`;
   return card("Publicação", "Desativada", false, body);
 }
 
-function connectionsPage(login: string, csrf: string, canPublish: boolean, prefs: Preferences, saved: boolean) {
+function commentsSection(enabled: boolean, csrf: string): string {
+  const body = enabled
+    ? `<p class="muted">O servidor lê e responde comentários (<code>messaging:read messaging:write</code>).
+Para revogar, use "Desativar publicação".</p>`
+    : `<p class="muted">Opcional. Ativar também liga a publicação.</p>
+${actionForm("/conexoes/comentarios/ativar", csrf, "Ativar comentários", "secondary")}`;
+  return card("Comentários", enabled ? "Ativos" : "Desativados", enabled, body);
+}
+
+type View = {
+  login: string;
+  csrf: string;
+  canPublish: boolean;
+  canComment: boolean;
+  prefs: Preferences;
+  saved: boolean;
+};
+
+function connectionsPage({ login, csrf, canPublish, canComment, prefs, saved }: View) {
   const account = `<p class="muted">Você entrou como <strong>${escapeHtml(login)}</strong>.</p>
 ${actionForm("/conexoes/zernio/desconectar", csrf, "Desconectar", "secondary")}`;
   return (
     card("Zernio", "Conectado", true, account) +
     publishingSection(canPublish, csrf) +
+    commentsSection(canComment, csrf) +
     preferencesForm(prefs, csrf, saved)
   );
 }
@@ -253,7 +278,8 @@ async function showConnections(request: Request, env: WebEnv): Promise<Response>
   const prefs = await connections.getPreferences();
   const canPublish = await connections.publishingEnabled();
   const saved = new URL(request.url).searchParams.get("salvo") === "1";
-  return page("Conexões", connectionsPage(user.login, csrf, canPublish, prefs, saved));
+  const canComment = await connections.commentsEnabled();
+  return page("Conexões", connectionsPage({ login: user.login, csrf, canPublish, canComment, prefs, saved }));
 }
 
 async function verifiedPostUser(request: Request, env: WebEnv): Promise<{ user: Session; form: FormData } | null> {
@@ -290,6 +316,11 @@ async function savePreferences(request: Request, env: WebEnv): Promise<Response>
 async function enablePublishing(request: Request, env: WebEnv): Promise<Response> {
   if (!(await verifiedPostUser(request, env))) return new Response("Recusado", { status: 403 });
   return startWebLogin(env, ZERNIO_WRITE_SCOPES);
+}
+
+async function enableComments(request: Request, env: WebEnv): Promise<Response> {
+  if (!(await verifiedPostUser(request, env))) return new Response("Recusado", { status: 403 });
+  return startWebLogin(env, ZERNIO_COMMENT_SCOPES);
 }
 
 /** Revogar a permissão não tira nada da fila do Zernio: quem tem agendamento precisa saber. */

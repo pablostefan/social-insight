@@ -17,13 +17,13 @@ Limites: 3.000 caracteres no post, 1.250 no comentário, 4.000 no formulário, 3
 
 ## Arquivos
 
-| Tipo | Quantidade | Limite por arquivo (nosso) |
+| Tipo | Quantidade | Limite por arquivo |
 | --- | --- | --- |
-| JPEG, PNG, GIF | até 20 | 8 MB |
-| PDF | 1 | 20 MB |
-| MP4, MOV, AVI | 1 | 100 MB |
+| JPEG, PNG, GIF | até 20 | 8 MB; de 552x276 a 8192x8192 |
+| PDF, DOC, DOCX, PPT, PPTX | 1 | 100 MB; 300 páginas (não conferidas) |
+| MP4, MOV, AVI | 1 | 100 MB (nosso; o LinkedIn vai a 5 GB); 256x144 a 4096x2304, proporção 1:2,4 a 2,4:1 |
 
-Sem misturar tipos. Não conferimos duração do vídeo (10 min no perfil pessoal) nem páginas do PDF (300).
+Sem misturar tipos. Com mais de 10 arquivos num post, o Zernio não é consultado (limite de chamadas da Cloudflare) e as dimensões viram aviso. Não dá para medir no servidor, e vira aviso na prévia: duração do vídeo (3 s a 10 min no perfil, 30 min na Page), quadros por segundo (10 a 60) e páginas. Word e PowerPoint têm só o contêiner conferido. Vídeo aceita `capa` (id de uma imagem); se o LinkedIn a recusar, sai a automática sem aviso.
 
 1. `enviar_midia` com `url` (https público; o servidor copia) ou com `nome`, `tipo` e `tamanho` (devolve um endereço temporário para o `PUT`, via `POST /v2/media/uploads`).
 2. `preparar_post` com `midia: [{id, descricao}]`: o servidor confirma o envio, lê o arquivo, confere tipo pelo conteúdo e tamanho e guarda o hash.
@@ -52,6 +52,24 @@ Para quando o programa não mostra o formulário. Liga só com `"aprovacaoNoChat
 
 `preparar_post` com `pagina` (número da Page que a conta administra). O post não entra na lista de métricas. **Não testado:** se o Zernio aceita `organizationUrn` na v2 e se uma Page consegue marcar pessoas.
 
+## Depois de publicar e opções
+
+- `tentar_de_novo` (post que falhou), `editar_post` (só o texto) e `apagar_post`: cada um com aprovação. Editar e apagar só acham o que foi publicado pelo Zernio (nos 500 mais recentes da lista dele).
+- `link_de_envio` (reserva, só se o envio do arquivo anexado no chat falhar): página do Zernio que vale 30 minutos e um envio. Não confirmado se o arquivo continua no ar até um agendado sair.
+- `preparar_post` aceita `repostar`, `sem_previa_de_link` e `enquete` (2 a 4 opções; 1, 3, 7 ou 14 dias).
+- `importar_post`: traz pelo link um post feito fora do Zernio. `quando_postar`: horários e vida útil, até 92 dias.
+- Cada arquivo passa por `POST /v2/media/validations` antes da prévia.
+
+Não confirmado no Zernio real: nada desta seção. Em especial, e se a edição aceita marcações.
+
+## Público, vários destinos e comentários
+
+- `publico` e `paises_visiveis` só em Page. Os mínimos do LinkedIn (300) não dá para medir antes: vão como aviso. Ids de setor, função etc. são informados à mão (a busca exige permissão de anúncios).
+- `destinos` (até 5) publica o mesmo post no perfil e/ou em Pages. Conta como **uma** publicação no limite diário. Não entra na lista de métricas, e editar ou apagar essas cópias é direto no LinkedIn.
+- Comentários: botão **Ativar comentários** em `/conexoes` (acrescenta `messaging:read messaging:write`). Quem não ativa continua como antes. Comentários não são guardados.
+
+Não confirmado no Zernio real: nada desta seção, inclusive se o plano da conta libera comentários e se o mesmo texto em vários destinos passa pela checagem de duplicado.
+
 ## Só um post real confirma
 
 - O Zernio aceita o registro com `posts:read posts:write` e libera validar, publicar e ler o post.
@@ -61,7 +79,7 @@ Para quando o programa não mostra o formulário. Liga só com `"aprovacaoNoChat
 - Se o primeiro comentário sai, e se uma falha só nele aparece em algum lugar (hoje não lemos isso).
 - Se o `PATCH` sem opções apaga o primeiro comentário antigo (`primeiro_comentario: ""`).
 - Se o agendado sai na hora, e o que `GET /v2/posts/{id}` devolve enquanto espera.
-- Se o envio de arquivos aceita o nosso token, quanto dura o endereço temporário e se PDF e vídeo saem certos.
+- Se o envio de arquivos aceita o nosso token, quanto dura o endereço temporário e se documentos, vídeo e capa saem certos.
 - Se conferir o hash de um vídeo cabe no limite de CPU do plano grátis da Cloudflare (10 ms).
 
 ## Testar (depende do dono)

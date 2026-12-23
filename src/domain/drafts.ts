@@ -1,6 +1,8 @@
 /** Regras puras para rascunhos e aprovação por formulário. Sem rede nem MCP. */
 import type { Media, MediaKind } from "./media";
+import { describeOptions, type PostOptions } from "./options";
 import { formatSchedule } from "./schedule";
+import { checkLength } from "./text";
 
 export const MAX_POST_LENGTH = 3000;
 /** Limite de um comentário no LinkedIn. */
@@ -16,7 +18,7 @@ const STALE_SEND_MS = 2 * 60 * 1000;
 
 export type DraftStatus = "pendente" | "enviando" | "agendado" | "publicado" | "cancelado" | "incerto" | "falhou";
 
-export type Draft = {
+export type Draft = PostOptions & {
   id: string;
   /** Exatamente o que vai para o Zernio. */
   text: string;
@@ -53,22 +55,10 @@ export type Draft = {
   lastError?: string;
 };
 
-/** Controles e marcas de direção fariam o formulário mostrar algo diferente do que será publicado. */
-const UNSAFE = /[\p{Bidi_Control}\u2028\u2029]|(?![\n\t])\p{Cc}/u;
-
-function checkLength(text: string, max: number, what: string): string {
-  const clean = text.replace(/\r\n?/g, "\n").trim();
-  if (UNSAFE.test(clean)) throw new RangeError(`${what} tem caracteres de controle invisíveis. Apague-os.`);
-  if (clean.length === 0) throw new RangeError(`${what} não pode ficar vazio.`);
-  if (clean.length > max)
-    throw new RangeError(`${what} excede o limite de ${max} caracteres do LinkedIn (${clean.length}).`);
-  return clean;
-}
-
 export const validateDraftText = (text: string) => checkLength(text, MAX_POST_LENGTH, "O texto do post");
 export const validateComment = (text: string) => checkLength(text, MAX_COMMENT_LENGTH, "O primeiro comentário");
 
-const KIND_NAME: Record<MediaKind, string> = { image: "imagem", video: "vídeo", document: "PDF" };
+const KIND_NAME: Record<MediaKind, string> = { image: "imagem", video: "vídeo", document: "documento" };
 
 type Approval = {
   account: string;
@@ -79,6 +69,7 @@ type Approval = {
   scheduledFor?: number;
   media?: Media[];
   documentTitle?: string;
+  options?: PostOptions;
 };
 
 function describeMedia(media: Media[], links: boolean): string {
@@ -86,14 +77,15 @@ function describeMedia(media: Media[], links: boolean): string {
     const size = m.size < 1024 * 1024 ? `${Math.ceil(m.size / 1024)} KB` : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
     const alt = m.altText ? `, descrição: ${m.altText}` : "";
     const link = links ? ` ${m.url}` : "";
-    return `${i + 1}) ${m.name} (${KIND_NAME[m.kind]}, ${size}, sha ${m.sha256.slice(0, 8)}${alt})${link}`;
+    const cover = m.cover ? `, capa: ${m.cover.name}${links ? ` ${m.cover.url}` : ""}` : "";
+    return `${i + 1}) ${m.name} (${KIND_NAME[m.kind]}, ${size}, sha ${m.sha256.slice(0, 8)}${alt}${cover})${link}`;
   });
   return `Arquivos: ${items.join("; ")}`;
 }
 
 /** O formulário do Claude mostra um parágrafo só; trocamos quebras de linha por ⏎ e recusamos se não couber. */
 export function formatApprovalMessage(approval: Approval): string {
-  const { account, text, comment, warnings, action, scheduledFor, media, documentTitle } = approval;
+  const { account, text, comment, warnings, action, scheduledFor, media, documentTitle, options } = approval;
   const line = (value: string) => value.replace(/\r?\n/g, " ⏎ ");
   const build = (links: boolean) => {
     const parts = action ? [action] : [];
@@ -101,7 +93,8 @@ export function formatApprovalMessage(approval: Approval): string {
     if (scheduledFor !== undefined) parts.push(`Quando: ${formatSchedule(scheduledFor)}`);
     parts.push(`Texto: ${line(text)}`);
     if (comment) parts.push(`Primeiro comentário: ${line(comment)}`);
-    if (documentTitle) parts.push(`Título do PDF: ${documentTitle}`);
+    if (documentTitle) parts.push(`Título do documento: ${documentTitle}`);
+    if (options) parts.push(...describeOptions(options));
     if (media?.length) parts.push(describeMedia(media, links));
     if (warnings.length) parts.push(`ATENÇÃO: ${warnings.join(" ")}`);
     return parts.join(" | ");
@@ -136,7 +129,9 @@ export const draftHash = (draft: Draft, action: string) =>
     draft.scheduledFor ?? null,
     draft.documentTitle ?? null,
     draft.organizationUrn ?? null,
-    (draft.media ?? []).map((m) => [m.id, m.sha256, m.altText ?? null]),
+    (draft.media ?? []).map((m) => [m.id, m.sha256, m.altText ?? null, m.cover?.sha256 ?? null]),
+    [draft.reshareUrl ?? null, draft.disableLinkPreview ?? false, draft.poll ?? null],
+    [draft.audience ?? null, draft.geoRestriction ?? null, draft.destinations ?? null],
   ]);
 
 export const isDraftExpired = (draft: Pick<Draft, "expiresAt">, now: number): boolean => draft.expiresAt <= now;

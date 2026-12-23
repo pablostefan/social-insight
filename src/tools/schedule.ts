@@ -22,7 +22,8 @@ function registerListar(server: McpServer, context: Context) {
     "listar_agendados",
     {
       title: "Posts agendados",
-      description: "Lista os posts agendados por este servidor. Não mostra os criados direto no Zernio.",
+      description:
+        "Lista os posts agendados e os que falharam, deste servidor. Não mostra os criados direto no Zernio.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -30,7 +31,11 @@ function registerListar(server: McpServer, context: Context) {
       guard(async () => {
         const drafts = (await context.connections.listDrafts()).filter((d) => d.status === "agendado");
         drafts.sort((a, b) => (a.scheduledFor ?? 0) - (b.scheduledFor ?? 0));
+        const falharam = (await context.connections.listDrafts())
+          .filter((d) => d.status === "falhou")
+          .map((d) => ({ rascunho: d.id, texto: d.preview, erro: d.lastError ?? null }));
         return ok({
+          falharam,
           agendados: drafts.map((d) => ({
             rascunho: d.id,
             quando: formatSchedule(d.scheduledFor ?? 0),

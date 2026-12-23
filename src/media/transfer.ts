@@ -41,13 +41,13 @@ async function readHead(reader: ReadableStreamDefaultReader<Uint8Array>): Promis
 }
 
 /** Lê o arquivo inteiro em pedaços, sem guardá-lo na memória, e calcula o hash. */
-export async function inspect(url: string): Promise<Inspection> {
+export async function inspect(url: string, declared?: string): Promise<Inspection> {
   const response = await request(url, { redirect: "manual" });
   if (!response.ok || !response.body) throw new RangeError("O arquivo enviado não está mais disponível.");
   const reader = response.body.getReader();
   let chunk = await readHead(reader);
-  const type = sniffType(chunk);
-  if (!type) throw new RangeError("O conteúdo não é imagem, PDF nem vídeo aceito.");
+  const type = sniffType(chunk, declared);
+  if (!type) throw new RangeError("O conteúdo não é imagem, documento nem vídeo aceito.");
   const max = MAX_BYTES[kindOf(type)];
   const digest = new crypto.DigestStream("SHA-256");
   const writer = digest.getWriter();
@@ -86,8 +86,12 @@ export async function openRemote(address: string): Promise<RemoteFile> {
   if (!size) throw new RangeError("O endereço não informa o tamanho do arquivo. Baixe e envie o arquivo.");
   const reader = response.body.getReader();
   const head = await readHead(reader);
-  const type = sniffType(head);
-  if (!type) throw new RangeError("O endereço não entrega imagem, PDF nem vídeo aceito.");
+  const type = sniffType(head, response.headers.get("Content-Type")?.split(";")[0]?.trim());
+  if (!type)
+    throw new RangeError(
+      "O endereço não entrega imagem, documento nem vídeo aceito. Links de Dropbox, OneDrive e iCloud " +
+        "abrem uma página, não o arquivo; o do Drive precisa de acesso por link.",
+    );
   checkSize(type, size);
   const body = new ReadableStream<Uint8Array>({
     start: (controller) => controller.enqueue(head),

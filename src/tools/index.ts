@@ -2,14 +2,20 @@ import { createMcpHandler, createRequestStateCodec, McpServer } from "@modelcont
 import { ELICIT_TTL_SECONDS } from "../domain/drafts";
 import type { Env, Props } from "../env";
 import type { ElicitationState } from "./approval";
+import { registerComments } from "./comments";
 import { registerConexoes } from "./conexoes";
+import { registerImport } from "./import";
+import { registerLinkUpload } from "./link-upload";
 import { registerMedia } from "./media";
 import { registerPeriod } from "./period";
 import { registerPosts } from "./posts";
 import { registerPreferences } from "./preferences";
+import { registerPublished } from "./published";
 import { registerPublishing } from "./publishing";
+import { registerRetry } from "./retry";
 import { registerSchedule } from "./schedule";
 import { contextFor } from "./shared";
+import { registerTiming } from "./timing";
 
 /** As ferramentas que o modelo enxerga. Uma instância por pedido, já presa à pessoa logada. */
 export function buildServer(env: Env, props: Props, era: "legacy" | "modern" = "modern"): McpServer {
@@ -29,6 +35,12 @@ export function buildServer(env: Env, props: Props, era: "legacy" | "modern" = "
   registerPublishing(server, context, props, { era, codec });
   registerSchedule(server, context, props, { era, codec });
   registerMedia(server, context);
+  registerLinkUpload(server, context);
+  registerRetry(server, context, props, { era, codec });
+  registerPublished(server, context, props, { era, codec });
+  registerImport(server, context);
+  registerTiming(server, context);
+  registerComments(server, context, props, { era, codec });
   return server;
 }
 

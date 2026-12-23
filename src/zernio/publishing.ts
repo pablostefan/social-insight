@@ -1,12 +1,13 @@
 /** Escrita e acompanhamento na API v2 do Zernio (docs.zernio.com/v2). */
 import type { Media } from "../domain/media";
+import type { PostOptions } from "../domain/options";
 import { SCHEDULE_TIMEZONE } from "../domain/schedule";
 import { BASE, TIMEOUT_MS, ZernioApi, ZernioError } from "./api";
 
 /** O Zernio recusou antes de salvar qualquer coisa: dá para corrigir e tentar de novo. */
 export class ZernioRejected extends ZernioError {}
 
-export type PostContent = {
+export type PostContent = PostOptions & {
   accountId: string;
   text: string;
   firstComment?: string;
@@ -35,16 +36,31 @@ const mediaItem = (media: Media) => ({
   type: media.type === "image/gif" ? "gif" : media.kind,
   url: media.url,
   ...(media.altText && { altText: media.altText }),
+  ...(media.cover && { thumbnail: media.cover.url }),
 });
 
-function contentBody({ accountId, text, firstComment, documentTitle, organizationUrn }: PostContent) {
-  const platformOptions = {
-    ...(firstComment && { firstComment }),
-    ...(documentTitle && { documentTitle }),
-    ...(organizationUrn && { organizationUrn }),
-  };
-  const options = Object.keys(platformOptions).length ? { platformOptions } : {};
-  return { content: text, platforms: [{ platform: "linkedin", accountId, ...options }] };
+const OPTION_KEYS = [
+  "firstComment",
+  "documentTitle",
+  "organizationUrn",
+  "reshareUrl",
+  "disableLinkPreview",
+  "poll",
+  "audience",
+  "geoRestriction",
+] as const;
+
+function contentBody(content: PostContent) {
+  const { accountId, text } = content;
+  // um destino por entrada: a mesma conta repete com outra organização
+  const targets = content.destinations ?? [{ organizationUrn: content.organizationUrn }];
+  const platforms = targets.map(({ organizationUrn }) => {
+    const all = { ...content, organizationUrn };
+    const platformOptions = Object.fromEntries(OPTION_KEYS.flatMap((k) => (all[k] ? [[k, all[k]]] : [])));
+    const options = Object.keys(platformOptions).length ? { platformOptions } : {};
+    return { platform: "linkedin", accountId, ...options };
+  });
+  return { content: text, platforms };
 }
 
 const timing = ({ scheduledFor }: PostContent) =>
@@ -59,7 +75,7 @@ const postBody = (content: PostContent) => ({
 });
 
 export class ZernioPublishing extends ZernioApi {
-  private async write(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+  protected async write(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
     let response: Response;
     try {
       response = await fetch(`${BASE}${path}`, {
@@ -116,9 +132,19 @@ export class ZernioPublishing extends ZernioApi {
     return (await this.write("POST", `/media/uploads/${encodeURIComponent(uploadId)}/complete`)).json();
   }
 
-  async postLeg(postId: string, accountId: string): Promise<PostLeg | undefined> {
+  /** O Zernio baixa o arquivo e confere se é imagem, vídeo ou PDF de verdade. */
+  async validateMedia(
+    url: string,
+  ): Promise<{ valid: boolean; code?: string; width?: number | null; height?: number | null }> {
+    return (await this.write("POST", "/media/validations", { url })).json();
+  }
+
+  /** Uma entrada por destino desta conta. */
+  async postLegs(postId: string, accountId: string): Promise<PostLeg[]> {
     const post = await this.get<{ platforms?: PostLeg[] }>(`/posts/${encodeURIComponent(postId)}`, {});
-    return post.platforms?.find((leg) => leg.accountId === accountId) ?? post.platforms?.[0];
+    const all = post.platforms ?? [];
+    const mine = all.filter((leg) => leg.accountId === accountId);
+    return mine.length ? mine : all.slice(0, 1);
   }
 
   /** Page que a conta administra, pelo número dela. */

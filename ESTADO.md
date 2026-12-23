@@ -102,6 +102,14 @@ Conferido sem login: `/mcp` responde 401 e `/conexoes` pede ao Zernio só leitur
 - **No ar** com o "sim" do dono: `aprovacao_no_chat` / `sem_formulario` (ligados por `aprovacaoNoChat` em `deploy.local.json`) e `preparar_post` com `pagina`.
 - Não testado num post real: Page (`organizationUrn`) e marcação de pessoa por Page.
 
+## Novos recursos, etapas 1 a 8 (2026-12-23 — Claude Code)
+
+`docs/novos-recursos.md`: 6 ferramentas novas (23 no total; `link_de_envio` é só reserva), enquete, repost e conferência de arquivo. Só com Zernio simulado; **sem commit, push ou deploy**. Comentários ficaram para depois.
+
+## Mídia: capa, Word/PowerPoint e limites (2026-12-23)
+
+Só local, depois das etapas 1 a 8. Depois vieram público e países (Page), vários destinos e comentários (permissão opcional): 25 ferramentas. Cópia do estado anterior: `_to_delete/2026-12-23/etapas-1-8.tar.gz`.
+
 ## Próximo passo
 
 Testes reais de `docs/publicacao.md` (ativar a publicação e aprovar um post).

@@ -3,7 +3,7 @@ import { dateOf, HOW_TO_GET_URN, parsePostUrn, type SavedPost } from "../domain/
 import type { Env, Props } from "../env";
 import { expandShortLink } from "../linkedin/shortlink";
 import { type Metrics, ZernioApi, ZernioError } from "../zernio/api";
-import { ZernioPublishing } from "../zernio/publishing";
+import { ZernioPublished } from "../zernio/published";
 
 export type Context = { env: Env; connections: DurableObjectStub<Connections> };
 
@@ -46,7 +46,7 @@ export async function zernio(context: Context) {
 }
 
 export async function zernioPublishing(context: Context) {
-  return new ZernioPublishing(await accessToken(context), () => context.connections.reserveRead());
+  return new ZernioPublished(await accessToken(context), () => context.connections.reserveRead());
 }
 
 /** Só os campos que vieram; o que faltou fica `null`, nunca zero. */

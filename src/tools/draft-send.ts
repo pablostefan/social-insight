@@ -91,8 +91,8 @@ async function finish(context: Context, draft: Draft, leg: PostLeg) {
   const postUrl = leg.platformPostUrl ?? undefined;
   const postUrn = parsePostUrn(leg.platformPostId ?? "") ?? parsePostUrn(postUrl ?? "") ?? undefined;
   const next = await context.connections.updateDraft(draft.id, { status: "publicado", postUrn, postUrl });
-  // as métricas são do perfil pessoal: post de Page não entra na lista
-  if (postUrn && !draft.organizationUrn) {
+  // as métricas são do perfil pessoal: post de Page (ou em vários lugares) não entra na lista
+  if (postUrn && !draft.organizationUrn && !draft.destinations) {
     // falha ao memorizar (ex.: limite de posts) não muda o fato de já ter publicado
     await context.connections
       .savePost({ urn: postUrn, text: draft.preview, origin: "zernio" })
@@ -116,11 +116,29 @@ function unsent(draft: Draft) {
   return draftStatus({ ...draft, lastError });
 }
 
+const FAILED = ["failed", "cancelled"];
+const DONE = ["published", ...FAILED];
+
+/** Em vários destinos só termina quando todos terminam; um que falhou deixa o rascunho como falho. */
+async function trackMany(context: Context, draft: Draft, legs: PostLeg[]) {
+  const destinos = legs.map((leg) => ({ situacao: leg.status ?? null, link: leg.platformPostUrl ?? null }));
+  const failed = legs.filter((leg) => FAILED.includes(leg.status ?? ""));
+  let result = draftStatus(draft);
+  if (legs.every((leg) => DONE.includes(leg.status ?? ""))) {
+    const lastError = `Falhou em ${failed.length} de ${legs.length} destinos.`;
+    const patch = failed.length ? { status: "falhou" as const, lastError } : { status: "publicado" as const };
+    result = draftStatus((await context.connections.updateDraft(draft.id, patch)) ?? draft);
+  }
+  return ok({ ...result.structuredContent, destinos });
+}
+
 export async function trackDraft(context: Context, draft: Draft) {
   if (["publicado", "falhou", "cancelado"].includes(draft.status)) return draftStatus(draft);
   if (!draft.postId) return unsent(draft);
-  const leg = await (await zernioPublishing(context)).postLeg(draft.postId, draft.accountId);
+  const legs = await (await zernioPublishing(context)).postLegs(draft.postId, draft.accountId);
+  if (draft.destinations) return trackMany(context, draft, legs);
+  const [leg] = legs;
   if (leg?.status === "published") return finish(context, draft, leg);
-  if (leg?.status === "failed" || leg?.status === "cancelled") return markFailed(context, draft, leg);
+  if (leg && FAILED.includes(leg.status ?? "")) return markFailed(context, draft, leg);
   return draftStatus(draft);
 }

@@ -36,10 +36,13 @@ export async function connect(answer: Answer | null = APPROVE) {
 
 export const textOf = (result: Result) => result.content[0]?.text ?? "";
 
-export async function enableWrite() {
+async function enable(path: string) {
   const { session, csrf } = await webLogin();
-  const start = await call("/conexoes/publicacao/ativar", form({ csrf }, session));
+  const start = await call(path, form({ csrf }, session));
   const state = locationOf(start).searchParams.get("state");
   const back = await call(`/callback?code=zer-code&state=${state}`, { headers: { Cookie: cookiesOf(start) } });
   return { session: cookiesOf(back), csrf };
 }
+
+export const enableWrite = () => enable("/conexoes/publicacao/ativar");
+export const enableComments = () => enable("/conexoes/comentarios/ativar");

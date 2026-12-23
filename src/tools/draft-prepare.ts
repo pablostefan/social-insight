@@ -1,12 +1,14 @@
 /** Monta o rascunho: resolve marcações, confere no Zernio e só então grava. */
+import { AUDIENCE_WARNING, type AudienceInput, buildAudience, countryCodes, GEO_WARNING } from "../domain/audience";
 import { DRAFT_TTL_MS, type Draft, formatApprovalMessage, validateComment, validateDraftText } from "../domain/drafts";
 import { MAX_DOCUMENT_TITLE, type Media } from "../domain/media";
 import { applyMentions, findMentions, type ResolvedMention, reservedCharacters } from "../domain/mentions";
+import { buildPoll, checkOptions, checkReshare, type PollInput, type PostOptions } from "../domain/options";
 import { parseSchedule } from "../domain/schedule";
 import { ZernioError } from "../zernio/api";
 import type { ZernioPublishing } from "../zernio/publishing";
 import { loadMedia, type MediaInput } from "./draft-media";
-import { type Context, zernioPublishing } from "./shared";
+import { type Context, findPostUrn, zernioPublishing } from "./shared";
 
 export type DraftInput = {
   texto: string;
@@ -15,6 +17,12 @@ export type DraftInput = {
   titulo_documento?: string;
   agendar_para?: string;
   pagina?: string;
+  destinos?: string[];
+  publico?: AudienceInput;
+  paises_visiveis?: string[];
+  repostar?: string;
+  sem_previa_de_link?: boolean;
+  enquete?: PollInput;
 };
 
 async function resolveMention(api: ZernioPublishing, accountId: string, token: string, url: string) {
@@ -65,13 +73,13 @@ export async function writtenContent(api: ZernioPublishing, accountId: string, t
   };
 }
 
-/** Só PDF leva título; sem um, vale o nome do arquivo. */
+/** Só documento leva título; sem um, vale o nome do arquivo. */
 export function documentTitle(media: Media[] = [], title?: string): string | undefined {
   const document = media.find((m) => m.kind === "document");
   if (!document) return undefined;
-  const clean = (title ?? document.name.replace(/\.pdf$/i, "")).replace(/\s+/g, " ").trim();
+  const clean = (title ?? document.name.replace(/\.(pdf|pptx?|docx?)$/i, "")).replace(/\s+/g, " ").trim();
   if (!clean || clean.length > MAX_DOCUMENT_TITLE)
-    throw new RangeError(`O título do PDF precisa ter de 1 a ${MAX_DOCUMENT_TITLE} caracteres.`);
+    throw new RangeError(`O título do documento precisa ter de 1 a ${MAX_DOCUMENT_TITLE} caracteres.`);
   return clean;
 }
 
@@ -83,11 +91,58 @@ async function attachments(context: Context, api: ZernioPublishing, input: Draft
   return { media, documentTitle: documentTitle(media, input.titulo_documento) };
 }
 
-/** Sem `pagina`, o post sai no perfil pessoal. */
-async function destination(api: ZernioPublishing, account: { id: string; name: string }, pagina?: string) {
-  if (!pagina) return { accountName: account.name };
-  const page = await api.linkedInPage(account.id, pagina);
-  return { accountName: `Page ${page.name} (por ${account.name})`, organizationUrn: page.urn };
+const mediaWarnings = (media: Media[] = []) => media.flatMap((m) => m.warnings ?? []);
+
+/** Valor de `destinos` para o perfil pessoal. */
+export const PROFILE = "perfil";
+
+type Account = { id: string; name: string };
+
+async function oneDestination(api: ZernioPublishing, account: Account, target: string) {
+  if (target === PROFILE) return { name: account.name };
+  const page = await api.linkedInPage(account.id, target);
+  return { name: `Page ${page.name} (por ${account.name})`, organizationUrn: page.urn };
+}
+
+/** Sem `pagina` nem `destinos`, o post sai no perfil pessoal. */
+async function destination(api: ZernioPublishing, account: Account, input: DraftInput) {
+  if (input.pagina && input.destinos) throw new RangeError("Use `pagina` ou `destinos`, não os dois.");
+  const targets = [...new Set(input.destinos ?? [input.pagina ?? PROFILE])];
+  const found = [];
+  for (const target of targets) found.push(await oneDestination(api, account, target));
+  const [only] = found;
+  if (found.length === 1 && only) return { accountName: only.name, organizationUrn: only.organizationUrn };
+  return { accountName: found.map((d) => d.name).join(" + "), destinations: found };
+}
+
+/** Público e países só existem em Page; no perfil o LinkedIn recusa. */
+function visibility(input: DraftInput, draft: Pick<Draft, "organizationUrn" | "destinations">) {
+  const { publico, paises_visiveis: countries } = input;
+  if (!publico && !countries) return {};
+  const targets = draft.destinations ?? [draft];
+  if (targets.some((t) => !t.organizationUrn))
+    throw new RangeError("Público segmentado e restrição por país só valem em Page, não no perfil pessoal.");
+  return {
+    ...(publico && { audience: buildAudience(publico) }),
+    ...(countries && { geoRestriction: { countries: countryCodes(countries) } }),
+  };
+}
+
+const visibilityWarnings = ({ audience, geoRestriction }: Draft) =>
+  [audience && AUDIENCE_WARNING, geoRestriction && GEO_WARNING].filter((w): w is string => Boolean(w));
+
+/** Um `lnkd.in` vira o URN do post; o resto é só conferido. */
+async function reshareTarget(input: string) {
+  const short = /^https:\/\/lnkd\.in\//.test(input.trim());
+  return checkReshare(short ? ((await findPostUrn(input)) ?? input) : input);
+}
+
+async function postOptions(input: DraftInput): Promise<PostOptions> {
+  return {
+    ...(input.repostar && { reshareUrl: await reshareTarget(input.repostar) }),
+    ...(input.sem_previa_de_link && { disableLinkPreview: true }),
+    ...(input.enquete && { poll: buildPoll(input.enquete) }),
+  };
 }
 
 async function buildDraft(context: Context, input: DraftInput): Promise<{ draft: Draft; api: ZernioPublishing }> {
@@ -100,9 +155,10 @@ async function buildDraft(context: Context, input: DraftInput): Promise<{ draft:
     id: crypto.randomUUID(),
     ...content,
     ...(await attachments(context, api, input)),
+    ...(await postOptions(input)),
     scheduledFor,
     accountId: account.id,
-    ...(await destination(api, account, input.pagina)),
+    ...(await destination(api, account, input)),
     idempotencyKey: crypto.randomUUID(),
     status: "pendente",
     validated: false,
@@ -110,6 +166,9 @@ async function buildDraft(context: Context, input: DraftInput): Promise<{ draft:
     // um agendado precisa sobreviver até depois de sair
     expiresAt: (scheduledFor ?? now) + DRAFT_TTL_MS,
   };
+  Object.assign(draft, visibility(input, draft));
+  draft.warnings.push(...mediaWarnings(draft.media), ...visibilityWarnings(draft));
+  checkOptions(draft);
   return { draft, api };
 }
 
@@ -123,6 +182,7 @@ export const approvalMessage = (draft: Draft, action?: string) =>
     scheduledFor: draft.scheduledFor,
     media: draft.media,
     documentTitle: draft.documentTitle,
+    options: draft,
   });
 
 /** Sem publicação ativada não há permissão para validar: o rascunho é conferido antes do formulário. */

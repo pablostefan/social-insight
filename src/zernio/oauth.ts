@@ -15,6 +15,17 @@ export const ZERNIO_SCOPES = "accounts:read analytics:read";
 // ativado só quando a pessoa clica em "Ativar publicação" em /conexoes
 export const ZERNIO_WRITE_SCOPES = "accounts:read analytics:read posts:read posts:write";
 
+// ativado só quando a pessoa clica em "Ativar comentários": quem não usa não dá essa permissão
+export const ZERNIO_COMMENT_SCOPES = `${ZERNIO_WRITE_SCOPES} messaging:read messaging:write`;
+
+/** Login que pede escrita (publicação, com ou sem comentários). */
+export const asksToWrite = (scope?: string) => scope === ZERNIO_WRITE_SCOPES || scope === ZERNIO_COMMENT_SCOPES;
+
+export const hasCommentScopes = (scope?: string) => {
+  const parts = new Set(scope?.split(/\s+/));
+  return parts.has("messaging:read") && parts.has("messaging:write");
+};
+
 export const hasWriteScopes = (scope?: string): boolean => {
   if (!scope) return false;
   const parts = new Set(scope.split(/\s+/));

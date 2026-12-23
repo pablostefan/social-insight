@@ -7,12 +7,13 @@ import type { SavedPost } from "./domain/posts";
 import { mergePreferences, type Preferences } from "./domain/preferences";
 import type { Env } from "./env";
 import {
+  asksToWrite,
+  hasCommentScopes,
   hasWriteScopes,
   refreshAuthorization,
   registerClient,
   ZERNIO_ISSUER,
   ZERNIO_SCOPES,
-  ZERNIO_WRITE_SCOPES,
   zernioMetadata,
   zernioRedirectUri,
 } from "./zernio/oauth";
@@ -90,6 +91,16 @@ export class Connections extends DurableObject<Env> {
     return hasWriteScopes((await this.load())?.scope);
   }
 
+  async commentsEnabled(): Promise<boolean> {
+    return hasCommentScopes((await this.load())?.scope);
+  }
+
+  /** Como `wantsPublishing`, para um novo login voltar a pedir os comentários. */
+  async wantsComments(): Promise<boolean> {
+    if (await this.ctx.storage.get<boolean>("zernio:comments")) return true;
+    return this.commentsEnabled().catch(() => false);
+  }
+
   /** Token de acesso valido, ou null se a pessoa precisa (re)conectar. */
   async accessToken(): Promise<string | null> {
     const tokens = await this.load();
@@ -107,7 +118,7 @@ export class Connections extends DurableObject<Env> {
 
   async disconnect(): Promise<void> {
     const tokens = await this.load();
-    await this.ctx.storage.delete(["zernio:tokens", "zernio:publishing"]);
+    await this.ctx.storage.delete(["zernio:tokens", "zernio:publishing", "zernio:comments"]);
     await this.ctx.storage.put("zernio:disconnectedAt", Date.now());
     // os tokens já foram apagados aqui; a revogação no Zernio é uma tentativa
     if (tokens) await this.revoke(tokens);
@@ -159,12 +170,13 @@ export class Connections extends DurableObject<Env> {
     }
     await this.store(tokens);
     if (hasWriteScopes(tokens.scope)) await this.ctx.storage.put("zernio:publishing", true);
+    if (hasCommentScopes(tokens.scope)) await this.ctx.storage.put("zernio:comments", true);
     if (otherClient) await this.revoke(previous);
   }
 
   /** Login começado antes de ativar (leitura) ou antes de desativar (escrita): o escopo dele já não vale. */
   private async outdated(tokens: ZernioTokens, hasToken: boolean): Promise<boolean> {
-    if (tokens.clientScope === ZERNIO_WRITE_SCOPES) {
+    if (asksToWrite(tokens.clientScope)) {
       const disconnectedAt = await this.ctx.storage.get<number>("zernio:disconnectedAt");
       return tokens.startedAt !== undefined && tokens.startedAt <= (disconnectedAt ?? 0);
     }
@@ -311,6 +323,14 @@ export class Connections extends DurableObject<Env> {
     const now = Date.now();
     if (current?.status !== "agendado" || now - (current.changingAt ?? 0) < STALE_CHANGE_MS) return null;
     return this.updateDraft(id, { changingAt: now });
+  }
+
+  /** Reserva um post com falha para reenviar: só uma aprovação passa. */
+  async claimRetry(id: string, publishDay: string): Promise<Draft | null> {
+    const current = await this.getDraft(id);
+    if (current?.status !== "falhou") return null;
+    const patch = { status: "enviando" as const, scheduledFor: undefined, publishDay, lastError: undefined };
+    return this.updateDraft(id, patch);
   }
 
   async saveChatApproval(draftId: string, approval: ChatApproval): Promise<void> {

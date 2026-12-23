@@ -5,6 +5,18 @@ export const TIMEOUT_MS = 15_000;
 /** Teto de páginas por leitura: 366 dias cabem em 4 páginas de 100. */
 const MAX_PAGES = 5;
 
+/** O que fazer em cada recusa conhecida. */
+const NEXT_STEP: Record<string, string> = {
+  duplicate_content: "Mude o texto: o mesmo conteúdo já foi enviado nas últimas 24 h.",
+  linkedin_mentions_invalid: "Confira os links das marcações ou tire o @[...].",
+  linkedin_mentions_limit_exceeded: "Use no máximo 10 marcações.",
+  reconnect_required: "Reconecte a conta do LinkedIn no Zernio.",
+  insufficient_permissions: "Ative a publicação de novo na página de conexões.",
+  media_empty_or_corrupt: "Gere o arquivo de novo e envie outra vez.",
+  invalid_resource_state: "O post mudou de estado: consulte estado_da_publicacao.",
+  platform_api_error: "O LinkedIn recusou. Confira o conteúdo e tente mais tarde.",
+};
+
 /** Mensagem que pode ir direto para o modelo: não leva token nem corpo de resposta. */
 export class ZernioError extends Error {}
 
@@ -50,7 +62,9 @@ export class ZernioApi {
     const { error } = ((await response.json().catch(() => ({}))) as ErrorBody) ?? {};
     const detail = [error?.code, error?.param].filter(Boolean).join(": ");
     console.error("Zernio", response.status, path, detail);
-    return `O Zernio respondeu com erro ${response.status}${detail ? ` (${detail})` : ""}.`;
+    const next = NEXT_STEP[error?.code ?? ""];
+    const base = `O Zernio respondeu com erro ${response.status}${detail ? ` (${detail})` : ""}.`;
+    return next ? `${base} ${next}` : base;
   }
 
   async linkedInAccount(): Promise<{ id: string; name: string }> {
@@ -101,6 +115,11 @@ export class ZernioApi {
   followerTotals(accountId: string, fromDate: string, toDate: string) {
     const params = { accountId, fromDate, toDate, metrics: "followers,followersGrowth", granularity: "total" };
     return this.metrics("/metrics/accounts", params);
+  }
+
+  /** Posts do período agrupados (horário de publicação ou idade). */
+  async grouped<Row>(groupBy: string, range: { accountId: string; fromDate: string; toDate: string }) {
+    return (await this.get<{ data: Row[] }>("/metrics/posts", { ...range, groupBy })).data;
   }
 
   /** Sempre o acumulado desde a publicação: o Zernio recusa datas para um post. */

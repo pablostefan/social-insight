@@ -47,7 +47,7 @@ export function registerMedia(server: McpServer, context: Context) {
     {
       title: "Enviar arquivo para um post",
       description:
-        "Prepara um arquivo (JPEG, PNG, GIF, PDF, MP4, MOV, AVI) para um post. Não publica nada. " +
+        "Prepara um arquivo (JPEG, PNG, GIF, PDF, DOC, DOCX, PPT, PPTX, MP4, MOV, AVI) para um post. Não publica nada. " +
         "Informe `url` (https público) OU `nome`, `tipo` (MIME) e `tamanho` em bytes de um arquivo local.",
       inputSchema: z.object({
         url: z.string().max(2000).optional(),

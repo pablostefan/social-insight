@@ -9,8 +9,8 @@ export const COMPANY_MENTION = "@[Marca®](urn:li:organization:123)";
 
 type Sent = {
   content: string;
-  platforms: { platformOptions?: { firstComment?: string; documentTitle?: string; organizationUrn?: string } }[];
-  mediaItems?: { type: string; url: string; altText?: string }[];
+  platforms: { platformOptions?: Record<string, unknown> }[];
+  mediaItems?: { type: string; url: string; altText?: string; thumbnail?: string }[];
   scheduledFor?: string;
   timezone?: string;
 };
@@ -29,7 +29,22 @@ export const publishing = {
   issues: [] as { severity: string; code: string; message: string }[],
   legStatus: "published",
   lookupWarning: undefined as string | undefined,
+  /** Ações depois de publicar (tentar, editar, apagar, importar). */
+  actions: [] as { name: string; body: Record<string, unknown> }[],
+  jobStatus: "succeeded",
+  badMedia: false,
+  legs: undefined as { accountId: string; status: string }[] | undefined,
+  dimensions: { width: 1200, height: 627 },
+  publishedText: "Texto publicado",
+  linkFiles: [] as { url: string; filename: string; size: number; mimeType: string }[],
   reset() {
+    this.actions.length = 0;
+    this.jobStatus = "succeeded";
+    this.badMedia = false;
+    this.legs = undefined;
+    this.dimensions = { width: 1200, height: 627 };
+    this.publishedText = "Texto publicado";
+    this.linkFiles = [];
     this.posts.length = 0;
     this.attempts.length = 0;
     this.validations.length = 0;
@@ -48,8 +63,17 @@ const error = (status: number, code: string, param?: string) =>
 
 const BODY_KEYS = ["content", "platforms", "publishNow", "scheduledFor", "timezone", "mediaItems"];
 const LEG_KEYS = ["platform", "accountId", "platformOptions"];
-const OPTION_KEYS = ["firstComment", "documentTitle", "organizationUrn"];
-const MEDIA_KEYS = ["type", "url", "altText"];
+const OPTION_KEYS = [
+  "firstComment",
+  "documentTitle",
+  "organizationUrn",
+  "reshareUrl",
+  "disableLinkPreview",
+  "poll",
+  "audience",
+  "geoRestriction",
+];
+const MEDIA_KEYS = ["type", "url", "altText", "thumbnail"];
 const MEDIA_TYPES = ["image", "video", "gif", "document"];
 
 const extra = (value: object, allowed: string[]) => Object.keys(value).find((key) => !allowed.includes(key));
@@ -109,6 +133,7 @@ function change(method: string, id: string, raw: string): Response {
 
 function readPost(): Response {
   const published = publishing.legStatus === "published";
+  if (publishing.legs) return Response.json({ id: "post-1", status: "partial", platforms: publishing.legs });
   return Response.json({
     id: "post-1",
     status: publishing.legStatus,
@@ -147,9 +172,83 @@ const destinations = () =>
     pagination: { hasMore: false },
   });
 
+const published = () =>
+  Response.json({
+    data: [
+      {
+        id: "post-1",
+        status: "published",
+        content: publishing.publishedText,
+        platforms: [{ accountId: "conta-1", platformPostId: URN, platformPostUrl: POST_URL }],
+      },
+    ],
+    pagination: { hasMore: false },
+  });
+
+const job = (id: string, result: unknown = { postId: "post-1" }) =>
+  Response.json({ id, status: publishing.jobStatus, result, errors: [] }, { status: 202 });
+
+function grouped(q: URLSearchParams): Response {
+  const unknown = [...q.keys()].find((k) => !["accountId", "fromDate", "toDate", "groupBy"].includes(k));
+  if (unknown) return error(400, "unknown_field", unknown);
+  const rows: Record<string, unknown[]> = {
+    "dayOfWeek,hour": [{ dayOfWeek: 1, hour: 1, postCount: 2, metrics: { impressions: 10 } }],
+    postAge: [{ postAge: "1d", postCount: 2, metrics: { engagement: 0.5 } }],
+  };
+  const data = rows[q.get("groupBy") ?? ""];
+  return data ? Response.json({ data }) : error(400, "invalid_field_value", "groupBy");
+}
+
+const UPLOAD_LINK = { id: "link-1", uploadUrl: "https://zernio.com/upload/link-1", expiresAt: "2030-01-01T00:00:00Z" };
+
+function commented(body: Record<string, unknown>, keys: string[]): Response {
+  const unknown = extra(body, keys);
+  if (unknown) return error(400, "unknown_field", unknown);
+  publishing.actions.push({ name: "comment", body });
+  return Response.json({ id: "c2", platformCommentId: "2", platform: "linkedin", isReply: false }, { status: 201 });
+}
+
+/** Rotas de depois de publicar: cada uma com o corpo exato do contrato. */
+function afterPublish(url: URL, method: string, raw: string): Response | undefined {
+  const path = url.pathname;
+  const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  const call = (keys: string[], name: string, result?: unknown) => {
+    const unknown = extra(body, keys);
+    if (unknown) return error(400, "unknown_field", unknown);
+    publishing.actions.push({ name, body });
+    return job(`job-${publishing.actions.length}`, result);
+  };
+  if (method === "POST" && path === "/v2/posts/post-1/retries") return call([], "retry");
+  if (method === "POST" && path === "/v2/posts/post-1/edits") return call(["platform", "accountId", "content"], "edit");
+  if (method === "POST" && path === "/v2/posts/post-1/platform-deletions")
+    return call(["platform", "accountId"], "delete");
+  if (method === "POST" && path === "/v2/accounts/conta-1/external-posts/syncs")
+    return call(["url", "postId"], "import", { found: true, post: { platformPostId: URN, platformPostUrl: POST_URL } });
+  if (method === "POST" && path === "/v2/media/upload-links")
+    return Response.json({ ...UPLOAD_LINK, status: "pending", files: [] }, { status: 201 });
+  if (method === "GET" && path === "/v2/media/upload-links/link-1")
+    return Response.json({ ...UPLOAD_LINK, status: "completed", files: publishing.linkFiles });
+  if (method === "GET" && path === "/v2/comments") {
+    const comment = { id: "c1", message: "Bom post", createdTime: "2026-12-23T00:00:00Z", from: { name: "Ana" } };
+    return Response.json({ data: [comment], pagination: { hasMore: false, nextCursor: null } });
+  }
+  if (method === "POST" && path === "/v2/comments") return commented(body, ["accountId", "postId", "text"]);
+  if (method === "POST" && path === "/v2/comments/c1/replies") return commented(body, ["text"]);
+  if (method === "GET" && path === "/v2/metrics/posts") return grouped(url.searchParams);
+  if (method === "POST" && path === "/v2/media/validations")
+    return Response.json(
+      publishing.badMedia
+        ? { valid: false, code: "MEDIA_UNDECODABLE", message: "x" }
+        : { valid: true, ...publishing.dimensions },
+    );
+}
+
 /** `undefined`: não é rota de publicação. */
 export function fakePublishing(url: URL, method: string, raw: string, request: Request): Response | undefined {
   const path = url.pathname;
+  const after = afterPublish(url, method, raw);
+  if (after) return after;
+  if (method === "GET" && path === "/v2/posts") return published();
   const post = /^\/v2\/posts\/(post-\d+)$/.exec(path)?.[1];
   if (post && method === "GET") return readPost();
   if (post && (method === "PATCH" || method === "DELETE")) return change(method, post, raw);
