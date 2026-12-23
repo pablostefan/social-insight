@@ -3,6 +3,7 @@ import type { Connections } from "../connections";
 import { mergePreferences, type Preferences } from "../domain/preferences";
 import { allowedUserId, type Env, type Props } from "../env";
 import { type Access, reduces, scopeFor, ZERNIO_SCOPES } from "../zernio/oauth";
+import { pauseAutoReplies } from "./auto-replies";
 import { connectionsPage } from "./connections-page";
 import { randomToken, sha256, sign, verify } from "./crypto";
 import { cookie, escapeHtml, page, readCookie, redirect } from "./http";
@@ -256,6 +257,7 @@ async function savePermissions(request: Request, env: WebEnv): Promise<Response>
 /** Reduzir revoga o acesso antes (vale mesmo se a pessoa desistir no Zernio) e pede só o que ficou. */
 async function reduceAccess(env: WebEnv, connections: DurableObjectStub<Connections>, wanted: Access) {
   const scheduled = wanted.publicacao === "escrever" ? "" : await scheduledWarning(connections);
+  const paused = wanted.comentarios === "escrever" ? "" : await pauseAutoReplies(connections);
   await connections.disconnect();
   // um login iniciado no mesmo milissegundo da desconexão seria tratado como anterior a ela
   const login = await startWebLogin(env, scopeFor(wanted), Date.now() + 1);
@@ -266,7 +268,7 @@ async function reduceAccess(env: WebEnv, connections: DurableObjectStub<Connecti
     "Confirme o novo acesso",
     `<p>O acesso anterior foi apagado daqui e pedimos ao Zernio para revogá-lo.
 Para conferir, veja os apps conectados nas configurações do Zernio.</p>
-<p><a href="${escapeHtml(location)}">Confirmar no Zernio o que ficou</a>.</p>${scheduled}`,
+<p><a href="${escapeHtml(location)}">Confirmar no Zernio o que ficou</a>.</p>${scheduled}${paused}`,
     headers,
   );
 }
@@ -287,9 +289,10 @@ async function disconnect(request: Request, env: WebEnv): Promise<Response> {
   if (!user || form.get("csrf") !== (await csrfFor(env, user))) return new Response("Recusado", { status: 403 });
   const connections = connectionsOf(env, user.userId);
   const scheduled = await scheduledWarning(connections);
+  const paused = await pauseAutoReplies(connections);
   await connections.disconnect();
   // desconectar corta também os programas: entrar de novo não pode devolver o acesso sozinho
   await revokeAllPrograms(env.OAUTH_PROVIDER, user.userId);
   const headers = new Headers({ "Set-Cookie": cookie(SESSION, "", 0) });
-  return page("Desconectado", `<p><a href="/conexoes">Entrar de novo</a></p>${scheduled}`, headers);
+  return page("Desconectado", `<p><a href="/conexoes">Entrar de novo</a></p>${scheduled}${paused}`, headers);
 }

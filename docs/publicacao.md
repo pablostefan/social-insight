@@ -115,3 +115,6 @@ O Zernio separa os escopos de leitura e escrita por recurso, e comentários não
 - Fuso das preferências (padrão São Paulo): vale no agendamento e nas datas. Os dias das métricas são UTC.
 
 Os níveis "Ler" nunca foram testados no Zernio real.
+- Ao reduzir Comentários ou desconectar, o servidor pausa antes as respostas automáticas criadas por ele. As feitas
+  no painel do Zernio não são tocadas.
+- Voltar para a versão anterior com só Comentários ligado: desconecte antes, porque ela pede publicação junto.

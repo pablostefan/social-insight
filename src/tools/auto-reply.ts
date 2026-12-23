@@ -1,6 +1,7 @@
 /** Resposta automática por palavra-chave: comenta sozinha, por isso cada criação ou mudança é aprovada. */
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { AUTOMATION_PREFIX } from "../auth/auto-replies";
 import { approvalHash, formatApprovalMessage, validateComment } from "../domain/drafts";
 import { quoted } from "../domain/text";
 import type { Props } from "../env";
@@ -101,7 +102,7 @@ async function createProposal(context: Context, { post, palavras, resposta, pagi
   await assertRoom(zernio);
   const run = () =>
     limited(context, "resposta_automatica", async () => {
-      await zernio.createAutomation(`Social Insight ${urn.split(":").at(-1)}`, reply);
+      await zernio.createAutomation(`${AUTOMATION_PREFIX}${urn.split(":").at(-1)}`, reply);
       return ok({ situacao: "resposta automática ligada", post: urn });
     });
   return { draftId: `auto:${urn}`, ...(await approvalFor(account, "LIGAR resposta automática", reply)), run };

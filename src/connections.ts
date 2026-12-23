@@ -131,7 +131,9 @@ export class Connections extends DurableObject<Env> {
     const chosen = union(await this.chosenAccess(), granted);
     await this.ctx.storage.put("zernio:access", chosen);
     if (chosen.publicacao === "escrever") await this.ctx.storage.put("zernio:publishing", true);
-    if (chosen.comentarios === "escrever") await this.ctx.storage.put("zernio:comments", true);
+    // na versão anterior esta marca pede publicação junto
+    if (chosen.comentarios === "escrever" && chosen.publicacao === "escrever")
+      await this.ctx.storage.put("zernio:comments", true);
   }
 
   /** Token de acesso valido, ou null se a pessoa precisa (re)conectar. */

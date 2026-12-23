@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 2026-12-23. `npm run check`: 147 testes passando.
+Atualizado em 2026-12-23. `npm run check`: 150 testes passando.
 
 ## Feito
 
