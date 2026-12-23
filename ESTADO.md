@@ -1,0 +1,98 @@
+# Estado do projeto
+
+Atualizado em 2026-12-23. `npm run check`: 72 testes passando.
+
+## Feito
+
+- Etapa 1, base segura: pastas novas, Reportei removido, `Origin` conferido, troca de chave de cifragem, CI em `.github/workflows/ci.yml`.
+- Login único pelo Zernio, sem GitHub (PKCE, renovação, desconexão). **Login real
+  funcionando no Safari** (2026-12-22), com o id do dono em `ALLOWED_ZERNIO_USER_ID`.
+- Ferramentas: `conexoes`, `resumo_do_periodo`, `serie_diaria`, `salvar_post`, `listar_posts`, `remover_post`,
+  `desempenho_post`, `comparar_posts`, com limite de 100 leituras por hora.
+- Servidor local: 401 sem token, 403 com `Origin` de fora.
+
+## Não testado
+
+- Antigravity ligado a este servidor.
+
+## Programas ligados (2026-12-22)
+
+- Codex: login no publicado sem `dcr` (CIMD funciona em produção) e resumo testado, com os mesmos números.
+- Claude Code: autenticado no publicado e leituras testadas.
+- Antigravity: não testado.
+
+## Publicado (2026-12-22)
+
+No ar na Cloudflare. Sem login, `/mcp` responde `401` e `/conexoes` redireciona para o Zernio.
+Leituras testadas com dados reais pelo Claude Code e pelo Codex; o Zernio simulado recusa o que está fora do contrato.
+Falta: consumo de CPU (grátis: 10 ms) e conferir os logs no painel.
+
+## Link curto `lnkd.in` (2026-12-22, publicado, versão anterior)
+
+`salvar_post`, `desempenho_post`, `comparar_posts` e `remover_post` aceitam `lnkd.in`: o servidor lê só o
+`Location`. Testado com simulação e no endereço publicado (salvar pelo link curto, listar e remover).
+O Zernio não aceita `lnkd.in` na leitura de métricas, só URN share ou ugcPost.
+
+## Cliques nulos e CI (2026-12-22 — Antigravity)
+
+- `normalizePostMetrics` (`src/domain/posts.ts`) converte `clicks: 0` em `null` e preserva valores positivos.
+- Aplicada em `desempenho_post`, `comparar_posts` (`src/tools/posts.ts`) e `resumo_do_periodo` (`src/tools/period.ts`); nota `CLICKS_NOTE` (`src/tools/shared.ts`) atualizada.
+- Testes adicionados em `test/domain.test.ts` e `test/flow.test.ts` (`npm run check`: 41 testes passando).
+- Workflow `.github/workflows/ci.yml` criado.
+
+## Protótipo do plugin — P1 (2026-12-22 — Antigravity)
+
+Estrutura criada em `plugin/` (sem segredos, apontando para o endereço publicado):
+
+- Claude Code: `plugin/.claude-plugin/plugin.json` e `plugin/.mcp.json`.
+- Codex: `plugin/.codex-plugin/plugin.json` e `plugin/mcp.json`.
+- Antigravity: `plugin/.antigravity-plugin/plugin.json` e `plugin/mcp_config.json`.
+- Skill compartilhada: `plugin/skills/revisao-semanal/SKILL.md`.
+- Guia de validação: `plugin/README.md`.
+
+### Decisões em aberto
+
+Decisões adiadas pelo dono em 2026-12-23 para definir com o tempo:
+
+1. Funcionalidades extras além de revisão semanal e publicação de texto na hora (ex.: ideias, agendar, comentar, outras redes, imagem/PDF).
+2. Configurações de preferência no servidor (ex.: fuso horário além de UTC, idioma, tom de escrita, visibilidade padrão).
+3. Se Codex ou Antigravity não mostrarem o formulário de elicitation, publicar só pelo Claude no começo.
+4. Se o plugin e o repositório serão públicos ao abrir para outras pessoas.
+
+## Preferências no servidor — P2 (2026-12-23 — Antigravity)
+
+- Regras puras em `src/domain/preferences.ts` (`fuso` IANA, `idioma` BCP 47 curto e `tomDeEscrita` até 200 chars; padrão `{ fuso: "UTC", idioma: "pt-BR", tomDeEscrita: null }`).
+- Persistência por usuário no Durable Object `Connections` (`getPreferences` e `updatePreferences` em `src/connections.ts`).
+- Ferramenta MCP `preferencias` (`src/tools/preferences.ts`, registrada em `src/tools/index.ts`) para ler e alterar o registro.
+- Formulário em `/conexoes` e rota `POST /conexoes/preferencias` com proteção CSRF (`src/auth/web.ts`), sincronizados com a ferramenta MCP.
+- Testes em `test/domain.test.ts` e `test/flow.test.ts` (`npm run check`: 46 testes passando).
+
+## Elicitation, rascunhos e publicação — P3, P4 e P5 (2026-12-23 — Antigravity)
+
+- Regras puras em `src/domain/drafts.ts`: limite de 3.000 chars, prévia com `⏎` até 4.000 chars, TTL de 7 dias, limite de 3 publicações/dia, `approvalHash` SHA-256 e `validateMentionUrl`.
+- Autorização incremental no Zernio (`src/zernio/oauth.ts`, `src/auth/zernio.ts`, `src/connections.ts`, `src/auth/web.ts`): leitura padrão preservada; botões **Ativar/Desativar publicação** em `/conexoes` (`posts:read posts:write`) com proteção CSRF e registro DCR separado por escopo.
+- Escrita na API v2 (`src/zernio/api.ts`): `createPost` (`POST /v2/posts` com `Idempotency-Key`) e `postJobStatus` (`GET /v2/posts/jobs/:id`).
+- Ferramentas MCP (`src/tools/publishing.ts` e `src/tools/index.ts`, total de 13 ferramentas): `ensaio_formulario`, `preparar_post`, `publicar_post` (elicitation + `requestState` assinado + uso único + máquina de estados `pendente → enviando → publicado / incerto`) e `estado_da_publicacao`.
+- `conexoes` agora também informa `"publicacao": "ativa" | "desativada"`.
+- Ajustes `[avaliar]` da P2 resolvidos: limites exportados de `src/domain/preferences.ts` e validação antes da chamada RPC em `src/tools/preferences.ts` e `src/auth/web.ts`.
+
+## Correção da publicação (2026-12-23 — Claude Code)
+
+- A publicação da P5 não seguia o contrato v2 do Zernio; foi refeita pela documentação (`docs/publicacao.md`), com marcações, primeiro comentário, validação e nome da conta no formulário.
+- Zernio simulado estrito em `test/fake-zernio-publish.ts`; `npm run check`: 72 testes passando; `npm audit`: 0 falhas.
+- **A publicação nunca foi testada no Zernio real.**
+
+## Deploy (2026-12-23)
+
+Publicação no ar. Voltar atrás: `npx wrangler rollback --config wrangler.local.jsonc --env production`.
+Conferido sem login: `/mcp` responde 401 e `/conexoes` pede ao Zernio só leitura.
+
+## Próximo passo
+
+Testes reais de `docs/publicacao.md` (ativar a publicação e aprovar um post).
+
+## Comandos
+
+- `npm install` (Node 22 ou mais novo)
+- `npm run dev` (http://localhost:8788)
+- `npm run check`

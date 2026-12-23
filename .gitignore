@@ -1,0 +1,39 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+build/
+data/*.db
+data/*.sqlite
+data/raw/
+logs/
+experimentos/**/*.log
+.DS_Store
+
+# Cloudflare (segredos locais e estado do wrangler)
+.dev.vars
+!.dev.vars.example
+.wrangler/
+
+# configuração pessoal de cada um (há um .example ao lado)
+deploy.local.json
+wrangler.local.jsonc
+.agents/mcp_config.json
+.codex/config.toml
+plugin/.mcp.json
+plugin/mcp.json
+plugin/mcp_config.json
+.mcp.json
+.agents/plugins/
+_to_delete/
+
+# anotações de trabalho, só na máquina do autor
+TODO.md
+docs/plano-inicial.md
+docs/plano-plugin.md
+docs/ci.yml
+experimentos/

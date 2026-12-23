@@ -1,0 +1,112 @@
+/** Envia o rascunho aprovado e acompanha o resultado. */
+import { canSend, type Draft, MAX_PUBLISH_PER_DAY, utcDayKey } from "../domain/drafts";
+import { parsePostUrn } from "../domain/posts";
+import { ZernioError } from "../zernio/api";
+import { type PostLeg, type ZernioPublishing, ZernioRejected } from "../zernio/publishing";
+import { type Context, fail, ok, zernioPublishing } from "./shared";
+
+export function draftStatus(draft: Draft) {
+  return ok({
+    rascunho: draft.id,
+    status: draft.status,
+    publicado: draft.status === "publicado",
+    postUrn: draft.postUrn ?? null,
+    postUrl: draft.postUrl ?? null,
+    erro: draft.lastError ?? null,
+  });
+}
+
+/** Recusa certa no primeiro envio: o rascunho volta a pendente, com chave nova. */
+async function undoSend(context: Context, draft: Draft) {
+  await context.connections.updateDraft(draft.id, {
+    status: "pendente",
+    sentAt: undefined,
+    attemptAt: undefined,
+    idempotencyKey: crypto.randomUUID(),
+  });
+}
+
+async function markUncertain(context: Context, draft: Draft, reason: string) {
+  await context.connections.updateDraft(draft.id, { status: "incerto", lastError: reason });
+  return fail(
+    `Estado do envio incerto (${reason}). Chame publicar_post de novo com este rascunho: ` +
+      "a mesma chave é reenviada e o post não duplica.",
+  );
+}
+
+type Attempt = { draft: Draft; first: boolean; dayKey: string | null };
+
+async function send(context: Context, api: ZernioPublishing, { draft, first, dayKey }: Attempt) {
+  let postId: string;
+  try {
+    postId = await api.createPost(draft, draft.idempotencyKey);
+  } catch (error) {
+    if (!(error instanceof ZernioError)) throw error;
+    // num reenvio a recusa não prova nada: a primeira tentativa pode ter publicado
+    if (!(error instanceof ZernioRejected) || !first) return markUncertain(context, draft, error.message);
+    await undoSend(context, draft);
+    if (dayKey) await context.connections.releasePublish(dayKey);
+    return fail(`O Zernio recusou e nada foi publicado. ${error.message}`);
+  }
+  await context.connections.updateDraft(draft.id, { status: "enviando", postId, lastError: undefined });
+  return ok({
+    publicado: false,
+    status: "enviando",
+    rascunho: draft.id,
+    proximoPasso: "Consulte estado_da_publicacao.",
+  });
+}
+
+/** Reserva o rascunho e a cota do dia; o reenvio no mesmo dia não gasta outra vaga. */
+export async function submitDraft(context: Context, draft: Draft) {
+  const api = await zernioPublishing(context);
+  const claimed = await context.connections.claimDraft(draft.id);
+  if (!claimed?.sentAt) return fail("Este rascunho já está sendo enviado ou foi publicado.");
+  // decidido pelo rascunho reservado, não pelo lido antes: outra chamada pode ter enviado no meio
+  const first = claimed.sentAt === claimed.attemptAt;
+  const today = utcDayKey(Date.now());
+  const dayKey = first || utcDayKey(claimed.sentAt) !== today ? today : null;
+  if (dayKey && !(await context.connections.reservePublish(dayKey))) {
+    if (first) await undoSend(context, claimed);
+    else await context.connections.updateDraft(claimed.id, { status: "incerto" });
+    return fail(`Limite diário de ${MAX_PUBLISH_PER_DAY} publicações atingido.`);
+  }
+  return send(context, api, { draft: claimed, first, dayKey });
+}
+
+async function finish(context: Context, draft: Draft, leg: PostLeg) {
+  const postUrl = leg.platformPostUrl ?? undefined;
+  const postUrn = parsePostUrn(leg.platformPostId ?? "") ?? parsePostUrn(postUrl ?? "") ?? undefined;
+  const next = await context.connections.updateDraft(draft.id, { status: "publicado", postUrn, postUrl });
+  if (postUrn) {
+    // falha ao memorizar (ex.: limite de posts) não muda o fato de já ter publicado
+    await context.connections
+      .savePost({ urn: postUrn, text: draft.preview, origin: "zernio" })
+      .catch((error) => console.error("savePost após publicação", (error as Error).message));
+  }
+  return draftStatus(next ?? draft);
+}
+
+async function markFailed(context: Context, draft: Draft, leg: PostLeg) {
+  const lastError = typeof leg.error === "string" ? leg.error : "O LinkedIn recusou a publicação.";
+  const next = await context.connections.updateDraft(draft.id, { status: "falhou", lastError });
+  return draftStatus(next ?? draft);
+}
+
+/** Sem id do post não há o que consultar: só reenviar com a mesma chave ou olhar o LinkedIn. */
+function unsent(draft: Draft) {
+  if (draft.status === "pendente" || draft.status === "falhou") return draftStatus(draft);
+  const lastError = canSend(draft, Date.now())
+    ? "Sem confirmação do envio. Chame publicar_post de novo: a mesma chave não duplica."
+    : "Sem confirmação do envio. Confira no LinkedIn antes de preparar outro rascunho.";
+  return draftStatus({ ...draft, lastError });
+}
+
+export async function trackDraft(context: Context, draft: Draft) {
+  if (draft.status === "publicado" || draft.status === "falhou") return draftStatus(draft);
+  if (!draft.postId) return unsent(draft);
+  const leg = await (await zernioPublishing(context)).postLeg(draft.postId, draft.accountId);
+  if (leg?.status === "published") return finish(context, draft, leg);
+  if (leg?.status === "failed" || leg?.status === "cancelled") return markFailed(context, draft, leg);
+  return draftStatus(draft);
+}

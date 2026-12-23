@@ -1,0 +1,31 @@
+# Social Insight
+
+MCP remoto (TypeScript, Cloudflare Workers) que consulta as métricas do LinkedIn pessoal pelo Zernio.
+Este é o arquivo único de regras para Claude Code, Codex e Antigravity.
+
+## Antes de começar
+
+1. Leia `ESTADO.md`: o que está feito, o próximo passo e os comandos.
+2. Plano em `docs/plano.md`; o porquê das escolhas em `docs/decisoes.md`.
+
+## Regras
+
+- Responda ao dono em português do Brasil e explique termos técnicos: aprender MCP é um objetivo do projeto.
+- Não faça commit, push nem deploy sem o dono pedir.
+- Cloudflare: só a conta indicada em `deploy.local.json` (fora do git). Fora do `npm run deploy`, use `--config wrangler.local.jsonc`.
+- Zernio: o padrão são só escopos de leitura. A publicação (`docs/publicacao.md`) pede `posts:write` só depois que o dono ativa em `/conexoes`, e cada post exige a aprovação dele no formulário. Agentes e testes nunca publicam, importam ou apagam nada no LinkedIn ou no Zernio.
+- Nunca guardar métricas (regra de 48 h do LinkedIn). De cada post, só identificador, data, apelido, origem e o texto que o dono colar.
+- Não abrir páginas do LinkedIn por programa. Única exceção (2026-12-22, pedido do dono): ler o `Location`
+  de um `lnkd.in`, sem seguir o redirecionamento (`src/linkedin/shortlink.ts`).
+- Nunca repassar o token de um serviço a outro. Segredos só em `.dev.vars` ou `wrangler secret`; nunca em log.
+- Número ausente fica `null`, nunca zero.
+- Marcar pessoas ou empresas: siga `docs/mencoes.md` (decodificar o link uma vez, nome exatamente como o LinkedIn devolve, recusar nome deduzido).
+
+## Código
+
+- `src/domain/`: regras puras, sem rede nem MCP (um futuro plugin vai reaproveitar).
+- `src/zernio/`: login, leituras e a escrita da publicação (`publishing.ts`). `src/tools/`: ferramentas MCP. `src/auth/`: login no nosso servidor. `src/linkedin/`: só o link curto.
+- Nomes das ferramentas são um contrato: não renomear.
+- Teste antes do código, com o Zernio simulado. Rode `npm run check` antes de dizer que terminou.
+- Dependências com versão exata e `package-lock.json`.
+- Ao fim de cada etapa, atualize `ESTADO.md`.

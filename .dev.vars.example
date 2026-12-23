@@ -1,0 +1,7 @@
+# Copie para .dev.vars (que não vai para o git) e preencha.
+# chave que cifra os tokens guardados:  openssl rand -base64 32
+TOKEN_KEY=
+# chave que assina o cookie de sessão:  openssl rand -base64 32
+SESSION_SECRET=
+# só durante uma troca de chave: a TOKEN_KEY antiga
+# TOKEN_KEY_PREVIOUS=

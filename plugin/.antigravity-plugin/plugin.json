@@ -1,0 +1,15 @@
+{
+  "name": "social-insight",
+  "displayName": "Social Insight",
+  "description": "Métricas do LinkedIn pessoal pelo Zernio (somente leitura) e skill de revisão semanal.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "Pablo Stefan"
+  },
+  "suggestedPrompts": [
+    "Faça minha revisão semanal do LinkedIn",
+    "Compare o desempenho dos meus últimos posts salvos",
+    "Mostre a série diária de impressões e alcance dos últimos 7 dias"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "social-insight",
+  // conta, ids e subdomínio ficam em deploy.local.json, fora do git (veja deploy.local.example.json)
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // necessario para o servidor OAuth buscar Client ID Metadata Documents com seguranca
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // o registro de chamadas do Workers Logs guarda a URL inteira, com code e state; fica desligado
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // --- ambiente local (npm run dev) ---
+  "vars": {
+    "PUBLIC_URL": "http://localhost:8788",
+    // id da única pessoa do Zernio que pode entrar; vazio, ninguém entra e a tela mostra o id
+    "ALLOWED_ZERNIO_USER_ID": ""
+  },
+  // id falso de propósito: um deploy sem --env production falha
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "local-oauth" }],
+  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
+  "durable_objects": { "bindings": [{ "name": "CONNECTIONS", "class_name": "Connections" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Connections"] }],
+
+  // --- publicado (npm run deploy). vars e bindings não são herdados: repetir aqui ---
+  "env": {
+    "production": {
+      "name": "social-insight",
+      "vars": {
+        // o script de deploy passa o endereço; vazio, o servidor não atende
+        "PUBLIC_URL": "",
+        "ALLOWED_ZERNIO_USER_ID": ""
+      },
+      "secrets": { "required": ["TOKEN_KEY", "SESSION_SECRET"] },
+      // criado pelo wrangler no primeiro deploy
+      "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+      "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }],
+      "durable_objects": { "bindings": [{ "name": "CONNECTIONS", "class_name": "Connections" }] }
+    }
+  }
+}

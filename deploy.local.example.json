@@ -1,0 +1,6 @@
+{
+  "accountId": "id da sua conta Cloudflare",
+  "subdomain": "seu-subdominio",
+  "allowedZernioUserId": "",
+  "kvNamespaceId": ""
+}

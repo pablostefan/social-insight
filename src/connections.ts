@@ -1,0 +1,306 @@
+import { DurableObject } from "cloudflare:workers";
+import { decrypt, encrypt } from "./auth/crypto";
+import { revokeZernio, type ZernioTokens, zernioClient } from "./auth/zernio";
+import { canSend, type Draft, isDraftExpired, MAX_PUBLISH_PER_DAY } from "./domain/drafts";
+import type { SavedPost } from "./domain/posts";
+import { mergePreferences, type Preferences } from "./domain/preferences";
+import type { Env } from "./env";
+import {
+  hasWriteScopes,
+  refreshAuthorization,
+  registerClient,
+  ZERNIO_ISSUER,
+  ZERNIO_SCOPES,
+  ZERNIO_WRITE_SCOPES,
+  zernioMetadata,
+  zernioRedirectUri,
+} from "./zernio/oauth";
+
+export const READS_PER_HOUR = 100;
+const MAX_POSTS = 500;
+const APPROVAL_TTL_MS = 10 * 60_000;
+
+type Registration = Awaited<ReturnType<typeof registerClient>>;
+type Tokens = {
+  access_token: string;
+  refresh_token?: string;
+  expiresAt: number | null;
+  scope?: string;
+  clientScope?: string;
+};
+
+/**
+ * Um objeto por pessoa. Guarda os tokens dela (cifrados) e, por ser um so,
+ * garante que duas consultas nao renovem o mesmo refresh token ao mesmo tempo.
+ * O objeto `zernio-client` guarda apenas o registro do nosso servidor no Zernio.
+ */
+export class Connections extends DurableObject<Env> {
+  private refreshing: Promise<string | null> | undefined;
+  private readonly registering = new Map<string, Promise<Registration>>();
+
+  private context() {
+    return `${this.ctx.id.toString()}:zernio`;
+  }
+
+  /** Registro dinâmico (RFC 7591): o Zernio dá um client_id por endereço e escopo. */
+  client(scope = ZERNIO_SCOPES): Promise<Registration> {
+    const existing = this.registering.get(scope);
+    if (existing) return existing;
+    const promise = this.register(scope).finally(() => this.registering.delete(scope));
+    this.registering.set(scope, promise);
+    return promise;
+  }
+
+  private async register(scope: string): Promise<Registration> {
+    const redirectUri = zernioRedirectUri(this.env.PUBLIC_URL);
+    const key = scope === ZERNIO_SCOPES ? `client:${redirectUri}` : `client:${redirectUri}:${scope}`;
+    const saved = await this.ctx.storage.get<Registration>(key);
+    if (saved) return saved;
+    const registered = await registerClient(ZERNIO_ISSUER, {
+      metadata: await zernioMetadata(),
+      clientMetadata: {
+        client_name: "Social Insight",
+        redirect_uris: [redirectUri],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      },
+      scope,
+    });
+    await this.ctx.storage.put(key, registered);
+    return registered;
+  }
+
+  async connected(): Promise<boolean> {
+    return (await this.ctx.storage.get("zernio:tokens")) !== undefined;
+  }
+
+  async publishingEnabled(): Promise<boolean> {
+    return hasWriteScopes((await this.load())?.scope);
+  }
+
+  /** Token de acesso valido, ou null se a pessoa precisa (re)conectar. */
+  async accessToken(): Promise<string | null> {
+    const tokens = await this.load();
+    if (!tokens) return null;
+    if (tokens.expiresAt === null || tokens.expiresAt > Date.now() + 60_000) return tokens.access_token;
+    this.refreshing ??= this.refresh(tokens).finally(() => (this.refreshing = undefined));
+    return this.refreshing;
+  }
+
+  /** A pessoa já ativou a publicação e não desativou: um novo login precisa pedir a escrita outra vez. */
+  async wantsPublishing(): Promise<boolean> {
+    if (await this.ctx.storage.get<boolean>("zernio:publishing")) return true;
+    return this.publishingEnabled().catch(() => false);
+  }
+
+  async disconnect(): Promise<void> {
+    const tokens = await this.load();
+    await this.ctx.storage.delete(["zernio:tokens", "zernio:publishing"]);
+    await this.ctx.storage.put("zernio:disconnectedAt", Date.now());
+    // os tokens já foram apagados aqui; a revogação no Zernio é uma tentativa
+    if (tokens) await this.revoke(tokens);
+  }
+
+  private async refresh(old: Tokens): Promise<string | null> {
+    if (!old.refresh_token) {
+      await this.ctx.storage.delete("zernio:tokens");
+      return null;
+    }
+    try {
+      const tokens = await refreshAuthorization(ZERNIO_ISSUER, {
+        metadata: await zernioMetadata(),
+        clientInformation: await zernioClient(this.env, old.clientScope ?? ZERNIO_SCOPES),
+        refreshToken: old.refresh_token,
+      });
+      // um login ou uma desconexão no meio da renovação vale mais que ela
+      const current = await this.load();
+      if (current?.refresh_token !== old.refresh_token) return current?.access_token ?? null;
+      // nunca revogar aqui: no Zernio, revogar o token antigo derruba a autorização inteira
+      await this.store({
+        ...tokens,
+        refresh_token: tokens.refresh_token ?? old.refresh_token,
+        scope: tokens.scope ?? old.scope,
+        clientScope: old.clientScope,
+      });
+      return tokens.access_token;
+    } catch (error) {
+      // so apagamos quando o Zernio diz que o refresh token morreu; falha passageira mantem
+      if ((error as { code?: string }).code !== "invalid_grant") throw error;
+      const latest = await this.load();
+      if (latest && latest.refresh_token !== old.refresh_token) return latest.access_token;
+      await this.ctx.storage.delete("zernio:tokens");
+      return null;
+    }
+  }
+
+  /**
+   * Guarda o token de um login novo. Só revoga o anterior quando ele é de outro registro (outros
+   * escopos), portanto de outra autorização; no mesmo registro a revogação poderia derrubar o novo.
+   */
+  async save(tokens: ZernioTokens): Promise<void> {
+    const previous = await this.load().catch(() => null);
+    const otherClient =
+      previous !== null && (previous.clientScope ?? ZERNIO_SCOPES) !== (tokens.clientScope ?? ZERNIO_SCOPES);
+    if (await this.outdated(tokens, previous !== null)) {
+      if (otherClient || !previous) await this.revoke(tokens);
+      return;
+    }
+    await this.store(tokens);
+    if (hasWriteScopes(tokens.scope)) await this.ctx.storage.put("zernio:publishing", true);
+    if (otherClient) await this.revoke(previous);
+  }
+
+  /** Login começado antes de ativar (leitura) ou antes de desativar (escrita): o escopo dele já não vale. */
+  private async outdated(tokens: ZernioTokens, hasToken: boolean): Promise<boolean> {
+    if (tokens.clientScope === ZERNIO_WRITE_SCOPES) {
+      const disconnectedAt = await this.ctx.storage.get<number>("zernio:disconnectedAt");
+      return tokens.startedAt !== undefined && tokens.startedAt <= (disconnectedAt ?? 0);
+    }
+    return hasToken && (await this.ctx.storage.get<boolean>("zernio:publishing")) === true;
+  }
+
+  private async revoke(tokens: ZernioTokens): Promise<void> {
+    await revokeZernio(this.env, tokens).catch(() => console.error("Zernio: revogação falhou"));
+  }
+
+  private async store(tokens: ZernioTokens): Promise<void> {
+    const stored: Tokens = {
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      expiresAt: tokens.expires_in ? Date.now() + tokens.expires_in * 1000 : null,
+      scope: tokens.scope,
+      clientScope: tokens.clientScope,
+    };
+    await this.ctx.storage.put(
+      "zernio:tokens",
+      await encrypt(this.env.TOKEN_KEY, this.context(), JSON.stringify(stored)),
+    );
+  }
+
+  private async load(): Promise<Tokens | null> {
+    const sealed = await this.ctx.storage.get<string>("zernio:tokens");
+    if (!sealed) return null;
+    const { plain, stale } = await decrypt(
+      { current: this.env.TOKEN_KEY, previous: this.env.TOKEN_KEY_PREVIOUS },
+      this.context(),
+      sealed,
+    );
+    if (stale) await this.ctx.storage.put("zernio:tokens", await encrypt(this.env.TOKEN_KEY, this.context(), plain));
+    return JSON.parse(plain) as Tokens;
+  }
+
+  /** No máximo READS_PER_HOUR leituras no Zernio por pessoa, abaixo do limite de 120 dele. */
+  async reserveRead(): Promise<boolean> {
+    const now = Date.now();
+    const recent = ((await this.ctx.storage.get<number[]>("reads")) ?? []).filter((t) => t > now - 3_600_000);
+    if (recent.length >= READS_PER_HOUR) return false;
+    await this.ctx.storage.put("reads", [...recent, now]);
+    return true;
+  }
+
+  // Só identificador, data e apelido. Métricas nunca são guardadas (regra de 48 h do LinkedIn).
+  async savePost(post: SavedPost): Promise<void> {
+    const key = `post:${post.urn}`;
+    const known = await this.ctx.storage.get<SavedPost>(key);
+    if (!known && (await this.listPosts()).length >= MAX_POSTS)
+      throw new Error(`Já há ${MAX_POSTS} posts salvos. Remova algum antes.`);
+    await this.ctx.storage.put(key, { ...known, ...post });
+  }
+
+  async listPosts(): Promise<SavedPost[]> {
+    return [...(await this.ctx.storage.list<SavedPost>({ prefix: "post:" })).values()];
+  }
+
+  async removePost(urn: string): Promise<boolean> {
+    return this.ctx.storage.delete(`post:${urn}`);
+  }
+
+  async getPreferences(): Promise<Preferences> {
+    return mergePreferences(await this.ctx.storage.get<Partial<Preferences>>("preferences"), {});
+  }
+
+  async updatePreferences(patch: Partial<Preferences>): Promise<Preferences> {
+    const current = await this.ctx.storage.get<Partial<Preferences>>("preferences");
+    const next = mergePreferences(current, patch);
+    await this.ctx.storage.put("preferences", next);
+    return next;
+  }
+
+  async saveDraft(draft: Draft): Promise<void> {
+    await this.ctx.storage.put(`draft:${draft.id}`, draft);
+    await this.purgeDrafts();
+  }
+
+  /** Apaga os vencidos e marca o alarme para o próximo vencimento. */
+  private async purgeDrafts(): Promise<void> {
+    const now = Date.now();
+    const pending: number[] = [];
+    for (const [key, value] of await this.ctx.storage.list<Draft>({ prefix: "draft:" })) {
+      if (isDraftExpired(value, now)) await this.ctx.storage.delete(key);
+      else pending.push(value.expiresAt);
+    }
+    if (pending.length) await this.ctx.storage.setAlarm(Math.min(...pending));
+  }
+
+  async alarm(): Promise<void> {
+    await this.purgeDrafts();
+  }
+
+  async getDraft(id: string): Promise<Draft | null> {
+    const key = `draft:${id}`;
+    const draft = await this.ctx.storage.get<Draft>(key);
+    if (!draft) return null;
+    if (isDraftExpired(draft, Date.now())) {
+      await this.ctx.storage.delete(key);
+      return null;
+    }
+    return draft;
+  }
+
+  async updateDraft(id: string, patch: Partial<Draft>): Promise<Draft | null> {
+    const current = await this.getDraft(id);
+    if (!current) return null;
+    const next: Draft = { ...current, ...patch };
+    await this.ctx.storage.put(`draft:${id}`, next);
+    return next;
+  }
+
+  /** Reserva atomicamente o rascunho para envio; impede duas chamadas concorrentes de publicarem. */
+  async claimDraft(id: string): Promise<Draft | null> {
+    const current = await this.getDraft(id);
+    if (!current) return null;
+    const now = Date.now();
+    if (!canSend(current, now)) return null;
+    const next: Draft = { ...current, status: "enviando", sentAt: current.sentAt ?? now, attemptAt: now };
+    await this.ctx.storage.put(`draft:${id}`, next);
+    return next;
+  }
+
+  /** Uso único da aprovação do formulário: retorna false se já foi consumida. */
+  async consumeApproval(approvalId: string): Promise<boolean> {
+    const now = Date.now();
+    const entries = await this.ctx.storage.list<number>({ prefix: "approval:" });
+    for (const [key, usedAt] of entries) {
+      if (usedAt < now - APPROVAL_TTL_MS) await this.ctx.storage.delete(key);
+    }
+    const key = `approval:${approvalId}`;
+    if ((await this.ctx.storage.get<number>(key)) !== undefined) return false;
+    await this.ctx.storage.put(key, now);
+    return true;
+  }
+
+  async reservePublish(dayKey: string): Promise<boolean> {
+    const key = `publish:${dayKey}`;
+    const count = (await this.ctx.storage.get<number>(key)) ?? 0;
+    if (count >= MAX_PUBLISH_PER_DAY) return false;
+    await this.ctx.storage.put(key, count + 1);
+    return true;
+  }
+
+  async releasePublish(dayKey: string): Promise<void> {
+    const key = `publish:${dayKey}`;
+    const count = (await this.ctx.storage.get<number>(key)) ?? 0;
+    if (count > 0) await this.ctx.storage.put(key, count - 1);
+  }
+}

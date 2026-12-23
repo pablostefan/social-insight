@@ -1,0 +1,9 @@
+{
+  "name": "social-insight",
+  "description": "Métricas do LinkedIn pessoal pelo Zernio (somente leitura) e skill de revisão semanal.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "Pablo Stefan"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "social-insight": {
+      "serverUrl": "https://social-insight.SEU-SUBDOMINIO.workers.dev/mcp"
+    }
+  }
+}
