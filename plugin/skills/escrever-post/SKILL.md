@@ -15,6 +15,7 @@ Leia só o arquivo da etapa em que está:
 | Anexar imagem, PDF ou vídeo | [references/arquivos.md](references/arquivos.md) |
 | Aprovar, publicar, agendar ou algo falhar | [references/publicar.md](references/publicar.md) |
 | Editar, apagar, comentários, importar ou ver quando postar | [references/depois.md](references/depois.md) |
+| Saber o que dá para fazer, permissões, limites e o que já foi provado | [references/funcionalidades.md](references/funcionalidades.md) |
 
 ## O caminho curto
 

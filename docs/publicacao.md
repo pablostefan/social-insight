@@ -1,6 +1,6 @@
 # Publicação de posts
 
-Perfil pessoal ou Page: texto, com imagens, documento ou vídeo, na hora ou agendado. Contrato lido em docs.zernio.com (API v2) em 2026-12-23. Confirmado num post real: publicar, editar o texto e apagar um post em Page. O resto só com Zernio simulado.
+Perfil pessoal ou Page: texto, com imagens, documento ou vídeo, na hora ou agendado. Contrato lido em docs.zernio.com (API v2) em 2026-12-23. O que já foi provado na conta real, ferramenta por ferramenta, e todos os limites: [Funcionalidades, permissões e limites](../plugin/skills/escrever-post/references/funcionalidades.md).
 
 ## Fluxo
 

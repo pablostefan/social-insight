@@ -12,15 +12,18 @@ MCP (Model Context Protocol) é o padrão que deixa programas como Claude, Codex
 - **Agendamento:** publica no horário que você marcar, no fuso escolhido em `/conexoes`; alterar e cancelar também pedem aprovação.
 - **Plugin:** instala o servidor e duas skills no Claude Code, no Codex ou no Antigravity ([como](plugin/README.md)).
 
+[Funcionalidades, permissões e limites](plugin/skills/escrever-post/references/funcionalidades.md): as 36 ferramentas, uma a uma.
+
 ## O que já foi testado
 
 | Parte | Situação |
 | --- | --- |
 | Métricas | testadas com dados reais no Claude Code e no Codex |
-| Publicação em Page | um post real publicado, editado e apagado (aprovação pelo chat) |
-| Publicação no perfil pessoal | só com um Zernio simulado |
+| Publicação em Page | texto, imagens, marcação, primeiro comentário, editar e apagar |
+| Agendamento | um post agendado e cancelado antes de sair |
+| Publicação no perfil pessoal | publicar na hora, só com um Zernio simulado |
 | Antigravity | não testado |
-| Agendamento, arquivos e demais recursos | só com um Zernio simulado; vídeo grande pode estourar o limite de processamento do plano grátis |
+| Documento, vídeo, enquete, repost, público, comentários e métricas de Page | só com um Zernio simulado; vídeo grande pode estourar o limite de processamento do plano grátis |
 | Plugin | instala no Claude Code e no Codex (configuração de teste); não usado numa conversa |
 
 O Zernio pode cobrar pelo uso; confira os preços e os termos dele antes. O servidor aceita **uma pessoa só**: cada um publica o seu.

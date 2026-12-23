@@ -131,18 +131,25 @@ Branch `claude/linkedin-page-interacoes`, só local, só Zernio simulado. `docs/
 
 ## Níveis "Ler", fuso e tela fiel ao desenho (2026-12-23)
 
-Branch `claude/project-thread-w9ajts`: junta correções da auditoria, Page/interações e a tela nova. Só local, só Zernio simulado.
+Branch `claude/project-thread-w9ajts`: junta correções da auditoria, Page/interações e a tela nova. Só Zernio simulado.
 Imagens em `_telas/conexoes-v2-*.png` (fora do git). `docs/publicacao.md`, "Níveis de acesso".
 
-## Deploy preparado (não executado)
+## Deploy dos níveis, tela nova, Page e interações (2026-12-23)
 
-`npm run deploy`, um só, a partir desse branch. **No ar:** `af9a2474-6886-4aed-80f3-d5c2d3b4efb6`. Voltar:
+**No ar** com o "sim" do dono, versão `c355d056-91b7-477d-b585-a56d8f1fd5c1`, sem push. Voltar:
 `npx wrangler rollback af9a2474-6886-4aed-80f3-d5c2d3b4efb6 --config wrangler.local.jsonc --env production`.
-Ensaio (`--dry-run`) e `npm audit` passaram.
+Depois: `/mcp` 401 sem login, ferramenta `conexoes` ok; `/conexoes` deu 500 em 6 dos primeiros pedidos e depois
+só 302 (causa não confirmada). A tela logada não foi aberta no endereço publicado.
+
+## Documentação de funcionalidades e limites (2026-12-23)
+
+`plugin/skills/escrever-post/references/funcionalidades.md` é a referência única (vai junto no plugin). Commit local, sem push.
+Imagens, marcação e primeiro comentário como "provado na Page" vêm do relato na conversa do projeto, sem
+registro anterior neste arquivo.
 
 ## Próximo passo
 
-Dono aprovar o deploy; depois, testes reais que faltam (níveis "Ler", perfil, agendado, arquivos, comentários).
+Testes reais que faltam (tabela "Provado" na referência).
 
 ## Comandos
 

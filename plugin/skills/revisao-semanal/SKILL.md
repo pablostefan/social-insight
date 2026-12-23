@@ -7,6 +7,8 @@ description: Faz a revisão semanal do LinkedIn pessoal usando as ferramentas MC
 
 Use apenas as ferramentas MCP do servidor `social-insight`. Nunca invente números nem salve métricas em arquivos locais (regra de 48 h do LinkedIn).
 
+Permissões, limites e o que já foi provado: [funcionalidades](../escrever-post/references/funcionalidades.md).
+
 ## Passo a passo
 
 1. **Período:** calcule os últimos 7 dias fechados em **UTC** (`AAAA-MM-DD`). Se o usuário quiser comparação e o limite de leituras permitir, inclua também os 7 dias imediatamente anteriores (o servidor limita a 100 leituras/hora).
