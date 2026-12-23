@@ -36,6 +36,8 @@ export type Draft = {
   changingAt?: number;
   accountId: string;
   accountName: string;
+  /** Page em que o post sai; sem ela, no perfil pessoal. */
+  organizationUrn?: string;
   idempotencyKey: string;
   status: DraftStatus;
   createdAt: number;
@@ -133,6 +135,7 @@ export const draftHash = (draft: Draft, action: string) =>
     draft.postId ?? null,
     draft.scheduledFor ?? null,
     draft.documentTitle ?? null,
+    draft.organizationUrn ?? null,
     (draft.media ?? []).map((m) => [m.id, m.sha256, m.altText ?? null]),
   ]);
 

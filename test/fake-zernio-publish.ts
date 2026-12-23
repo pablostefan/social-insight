@@ -9,7 +9,7 @@ export const COMPANY_MENTION = "@[Marca®](urn:li:organization:123)";
 
 type Sent = {
   content: string;
-  platforms: { platformOptions?: { firstComment?: string; documentTitle?: string } }[];
+  platforms: { platformOptions?: { firstComment?: string; documentTitle?: string; organizationUrn?: string } }[];
   mediaItems?: { type: string; url: string; altText?: string }[];
   scheduledFor?: string;
   timezone?: string;
@@ -48,7 +48,7 @@ const error = (status: number, code: string, param?: string) =>
 
 const BODY_KEYS = ["content", "platforms", "publishNow", "scheduledFor", "timezone", "mediaItems"];
 const LEG_KEYS = ["platform", "accountId", "platformOptions"];
-const OPTION_KEYS = ["firstComment", "documentTitle"];
+const OPTION_KEYS = ["firstComment", "documentTitle", "organizationUrn"];
 const MEDIA_KEYS = ["type", "url", "altText"];
 const MEDIA_TYPES = ["image", "video", "gif", "document"];
 
@@ -138,6 +138,15 @@ function lookup(url: URL): Response {
   });
 }
 
+const destinations = () =>
+  Response.json({
+    data: [
+      { id: "personal", name: "Conta de Teste", kind: "member" },
+      { id: "555", name: "Page de Teste", kind: "organization", urn: "urn:li:organization:555" },
+    ],
+    pagination: { hasMore: false },
+  });
+
 /** `undefined`: não é rota de publicação. */
 export function fakePublishing(url: URL, method: string, raw: string, request: Request): Response | undefined {
   const path = url.pathname;
@@ -145,6 +154,7 @@ export function fakePublishing(url: URL, method: string, raw: string, request: R
   if (post && method === "GET") return readPost();
   if (post && (method === "PATCH" || method === "DELETE")) return change(method, post, raw);
   if (method === "GET" && path === "/v2/accounts/conta-1/profile-lookups") return lookup(url);
+  if (method === "GET" && path === "/v2/accounts/conta-1/destinations") return destinations();
   if (!path.startsWith("/v2/posts")) return undefined;
   if (method !== "POST" || (path !== "/v2/posts" && path !== "/v2/posts/validations"))
     return error(404, "route_not_found");

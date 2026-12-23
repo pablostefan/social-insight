@@ -61,3 +61,10 @@ O dono pediu. O `lnkd.in` responde 301 e o endereço do post já traz `share-<id
 - **Arquivos pelo envio temporário do Zernio:** o Worker não guarda o arquivo; lê em pedaços para calcular o hash. Limites menores que os do LinkedIn por causa dessa leitura.
 - **Plugin gerado, não versionado:** o endereço do servidor é de cada pessoa, então `npm run plugin` monta o pacote em `dist/`.
 - **Enquete e repost:** ficaram para depois.
+
+## 2026-12-23 — Aprovação pelo chat (Claude Code)
+
+- **Motivo:** em sessão do Claude iniciada por projeto o formulário não aparece, e o dono pediu para aprovar na própria conversa.
+- **Decisão do dono:** `aprovacao_no_chat` e `sem_formulario`, desligados por padrão. Código preso ao conteúdo, uso único, 30 minutos.
+- **Risco aceito:** o servidor confia que o assistente só repete o código depois do "sim". Vale em qualquer programa conectado; cancelar não pede aprovação.
+- **Alternativa não escolhida por ora:** página de aprovação com passkey, que não depende do assistente.

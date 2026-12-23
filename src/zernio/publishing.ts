@@ -13,10 +13,12 @@ export type PostContent = {
   media?: Media[];
   documentTitle?: string;
   scheduledFor?: number;
+  organizationUrn?: string;
 };
 export type UploadRequest = { filename: string; contentType: string; size: number };
 export type Upload = { id: string; uploadUrl: string; url: string; expiresIn: number };
 export type ProfileLookup = { displayName?: string; mentionFormat?: string; warning?: string };
+export type Page = { name: string; urn: string };
 export type PostLeg = {
   accountId?: string;
   status?: string;
@@ -35,8 +37,12 @@ const mediaItem = (media: Media) => ({
   ...(media.altText && { altText: media.altText }),
 });
 
-function contentBody({ accountId, text, firstComment, documentTitle }: PostContent) {
-  const platformOptions = { ...(firstComment && { firstComment }), ...(documentTitle && { documentTitle }) };
+function contentBody({ accountId, text, firstComment, documentTitle, organizationUrn }: PostContent) {
+  const platformOptions = {
+    ...(firstComment && { firstComment }),
+    ...(documentTitle && { documentTitle }),
+    ...(organizationUrn && { organizationUrn }),
+  };
   const options = Object.keys(platformOptions).length ? { platformOptions } : {};
   return { content: text, platforms: [{ platform: "linkedin", accountId, ...options }] };
 }
@@ -113,6 +119,26 @@ export class ZernioPublishing extends ZernioApi {
   async postLeg(postId: string, accountId: string): Promise<PostLeg | undefined> {
     const post = await this.get<{ platforms?: PostLeg[] }>(`/posts/${encodeURIComponent(postId)}`, {});
     return post.platforms?.find((leg) => leg.accountId === accountId) ?? post.platforms?.[0];
+  }
+
+  /** Page que a conta administra, pelo número dela. */
+  async linkedInPage(accountId: string, id: string): Promise<Page> {
+    const path = `/accounts/${encodeURIComponent(accountId)}/destinations`;
+    type Found = { id: string; name: string; urn?: string };
+    let page: Found | undefined;
+    let cursor: string | undefined;
+    // a lista é paginada; poucas voltas bastam para as Pages de uma pessoa
+    for (let turn = 0; turn < 10 && !page; turn++) {
+      const body = await this.get<{ data: Found[]; pagination?: { hasMore?: boolean; nextCursor?: string } }>(
+        path,
+        cursor ? { cursor } : {},
+      );
+      page = body.data.find((d) => d.id === id && d.urn?.startsWith("urn:li:organization:"));
+      cursor = body.pagination?.hasMore ? body.pagination.nextCursor : undefined;
+      if (!cursor) break;
+    }
+    if (!page?.urn) throw new ZernioError(`Sua conta não administra a Page ${id}.`);
+    return { name: page.name, urn: page.urn };
   }
 
   /** `url` já decodificada uma vez; a biblioteca codifica o pedido. */

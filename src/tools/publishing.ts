@@ -23,6 +23,7 @@ import {
   type PublishingOptions,
   type ToolReq,
 } from "./approval";
+import { ASK } from "./chat-approval";
 import { assertSameFiles } from "./draft-media";
 import { approvalMessage, checkWithZernio, prepareDraft } from "./draft-prepare";
 import { draftStatus, submitDraft, trackDraft } from "./draft-send";
@@ -34,6 +35,17 @@ const SCHEDULE = choice("Agendar", "Não agendar", "Agendar este post?");
 export const MEDIA_INPUT = z
   .array(z.object({ id: z.string().min(1).max(100), descricao: z.string().max(1000).optional() }))
   .max(MAX_IMAGES);
+
+export const CHAT_FIELD = {
+  aprovacao_no_chat: z
+    .string()
+    .max(20)
+    .optional()
+    .describe(
+      'Só quando o formulário não aparece e o servidor permite. "pedir" devolve a prévia e um código; ' +
+        "depois do sim escrito do dono à prévia, repita a chamada com o código.",
+    ),
+};
 
 export const DRAFT_FIELDS = {
   primeiro_comentario: z.string().max(MAX_COMMENT_LENGTH).optional(),
@@ -90,7 +102,14 @@ function registerPreparar(server: McpServer, context: Context) {
         "Para marcar, escreva @[link do perfil ou da empresa no LinkedIn]. " +
         "Arquivos: ids de enviar_midia (imagens, ou um vídeo, ou um PDF). " +
         "Para agendar, agendar_para em horário de Brasília (AAAA-MM-DDTHH:MM).",
-      inputSchema: z.object({ texto: z.string().max(MAX_POST_LENGTH), ...DRAFT_FIELDS }),
+      inputSchema: z.object({
+        texto: z.string().max(MAX_POST_LENGTH),
+        pagina: z
+          .string()
+          .regex(/^\d{1,20}$/)
+          .optional(),
+        ...DRAFT_FIELDS,
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (input) =>
@@ -141,25 +160,24 @@ function registerPublicar(server: McpServer, context: Context, props: Props, opt
       title: "Publicar ou agendar rascunho",
       description:
         "Pede confirmação em formulário (elicitation) com o conteúdo exato e publica, ou agenda, o rascunho aprovado.",
-      inputSchema: z.object({ rascunho: z.string().min(1).max(100) }),
+      inputSchema: z.object({ rascunho: z.string().min(1).max(100), ...CHAT_FIELD }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ rascunho }, ctx) =>
+    async ({ rascunho, aprovacao_no_chat: chat }, ctx) =>
       guard(async () => {
         const loaded = await loadPublishableDraft(context, rascunho);
         if (loaded.error) return loaded.error;
         if (loaded.done) return loaded.done;
         const request = ctx as unknown as ToolReq;
         // o Zernio só confere o conteúdo antes de mostrar o formulário
-        const draft =
-          answered(request) || !canElicit(request, opts.era)
-            ? loaded.draft
-            : await ensureValidated(context, loaded.draft);
+        const showing = chat === ASK || (!answered(request) && canElicit(request, opts.era));
+        const draft = showing ? await ensureValidated(context, loaded.draft) : loaded.draft;
         return confirm({
           context,
           props,
           opts,
           ctx,
+          chat,
           draftId: draft.id,
           hash: await draftHash(draft, "publicar"),
           choice: draft.scheduledFor === undefined ? PUBLISH : SCHEDULE,

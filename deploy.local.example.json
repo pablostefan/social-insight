@@ -2,5 +2,6 @@
   "accountId": "id da sua conta Cloudflare",
   "subdomain": "seu-subdominio",
   "allowedZernioUserId": "",
-  "kvNamespaceId": ""
+  "kvNamespaceId": "",
+  "aprovacaoNoChat": false
 }

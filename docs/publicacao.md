@@ -38,6 +38,20 @@ Quem tiver o endereço temporário pode trocar o arquivo enquanto ele valer. A c
 - Alteração sem resposta: o servidor guarda o horário mais tarde e mantém as duas vagas do dia.
 - **Desativar a publicação não cancela os agendados**: eles seguem na fila do Zernio. A tela avisa.
 
+## Aprovação pelo chat (desligada por padrão)
+
+Para quando o programa não mostra o formulário. Liga só com `"aprovacaoNoChat": true` em `deploy.local.json`.
+
+1. `publicar_post` ou `alterar_agendamento` com `aprovacao_no_chat: "pedir"` devolve a prévia e um código.
+2. O dono responde "sim" por escrito; a mesma chamada é repetida com o código. Vale uma vez, por 30 minutos, só para aquele conteúdo.
+3. `cancelar_agendamento` com `sem_formulario: true` cancela direto.
+
+**Risco:** o servidor não vê quem devolveu o código. Ele confia no assistente, que pode errar ou ser enganado por um texto (prompt injection). O formulário é a opção mais segura.
+
+## Post em uma Page
+
+`preparar_post` com `pagina` (número da Page que a conta administra). O post não entra na lista de métricas. **Não testado:** se o Zernio aceita `organizationUrn` na v2 e se uma Page consegue marcar pessoas.
+
 ## Só um post real confirma
 
 - O Zernio aceita o registro com `posts:read posts:write` e libera validar, publicar e ler o post.

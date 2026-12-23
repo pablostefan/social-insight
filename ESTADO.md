@@ -95,6 +95,13 @@ Conferido sem login: `/mcp` responde 401 e `/conexoes` pede ao Zernio só leitur
 - `npm run check`: 94 testes. Só com Zernio simulado; sem push.
 - **Agendamento e arquivos no ar** em 2026-12-23 para o primeiro teste real (um post agendado feito pelo dono).
 
+## Aprovação pelo chat e Page (2026-12-23 — Claude Code)
+
+- Teste real: um post agendado com aprovação escrita (liberação avulsa, já removida) e cancelado antes de sair.
+- O formulário não aparece em sessão do Claude iniciada por projeto (controle remoto).
+- **No ar** com o "sim" do dono: `aprovacao_no_chat` / `sem_formulario` (ligados por `aprovacaoNoChat` em `deploy.local.json`) e `preparar_post` com `pagina`.
+- Não testado num post real: Page (`organizationUrn`) e marcação de pessoa por Page.
+
 ## Próximo passo
 
 Testes reais de `docs/publicacao.md` (ativar a publicação e aprovar um post).

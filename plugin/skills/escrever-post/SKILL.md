@@ -7,6 +7,8 @@ description: Ajuda a escrever, preparar, publicar, agendar, alterar ou cancelar 
 
 Use as ferramentas do servidor `social-insight`. Nada vai ao ar sem a pessoa aprovar o formulário que o próprio programa mostra; nunca responda o formulário por ela nem contorne uma recusa.
 
+Exceção, só em servidor que ligou a aprovação pelo chat e quando o formulário não aparece: use `aprovacao_no_chat: "pedir"`, mostre a prévia devolvida sem mudar nada e só repita a chamada com o código depois do sim escrito da pessoa. Cancelar usa `sem_formulario: true`, só quando ela pedir.
+
 ## Escrever
 
 1. Chame `preferencias` para ver idioma e tom de escrita.

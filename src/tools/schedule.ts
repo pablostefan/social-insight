@@ -5,10 +5,11 @@ import { draftHash, MAX_POST_LENGTH } from "../domain/drafts";
 import { formatSchedule } from "../domain/schedule";
 import type { Props } from "../env";
 import { choice, confirm, type PublishingOptions } from "./approval";
+import { chatApprovalEnabled, chatDisabled } from "./chat-approval";
 import { applyChange, cancelMessage, cancelPost, proposeChange, scheduledDraft } from "./draft-change";
 import { assertSameFiles } from "./draft-media";
 import { approvalMessage } from "./draft-prepare";
-import { DRAFT_FIELDS } from "./publishing";
+import { CHAT_FIELD, DRAFT_FIELDS } from "./publishing";
 import { type Context, guard, ok } from "./shared";
 
 const CHANGE = choice("Alterar", "Não alterar", "Aplicar esta alteração?");
@@ -51,10 +52,15 @@ function registerAlterar(server: McpServer, context: Context, props: Props, opts
       title: "Alterar post agendado",
       description:
         "Muda texto, comentário, arquivos ou horário (de Brasília) de um post agendado, com formulário de aprovação.",
-      inputSchema: z.object({ rascunho: DRAFT_ID, texto: z.string().max(MAX_POST_LENGTH).optional(), ...DRAFT_FIELDS }),
+      inputSchema: z.object({
+        rascunho: DRAFT_ID,
+        texto: z.string().max(MAX_POST_LENGTH).optional(),
+        ...DRAFT_FIELDS,
+        ...CHAT_FIELD,
+      }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
-    async ({ rascunho, ...change }, ctx) =>
+    async ({ rascunho, aprovacao_no_chat: chat, ...change }, ctx) =>
       guard(async () => {
         const current = await scheduledDraft(context, rascunho);
         const next = await proposeChange(context, current, change);
@@ -63,6 +69,7 @@ function registerAlterar(server: McpServer, context: Context, props: Props, opts
           props,
           opts,
           ctx,
+          chat,
           draftId: current.id,
           hash: await draftHash(next, "alterar"),
           choice: CHANGE,
@@ -85,12 +92,20 @@ function registerCancelar(server: McpServer, context: Context, props: Props, opt
     {
       title: "Cancelar post agendado",
       description: "Tira um post da fila antes de sair, com formulário de aprovação.",
-      inputSchema: z.object({ rascunho: DRAFT_ID }),
+      inputSchema: z.object({
+        rascunho: DRAFT_ID,
+        sem_formulario: z
+          .boolean()
+          .optional()
+          .describe("Cancela sem formulário, só a pedido do dono e se o servidor permitir a aprovação pelo chat."),
+      }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
-    async ({ rascunho }, ctx) =>
+    async ({ rascunho, sem_formulario }, ctx) =>
       guard(async () => {
         const current = await scheduledDraft(context, rascunho);
+        // só tira da fila: com a aprovação pelo chat ligada, o pedido do dono na conversa basta
+        if (sem_formulario) return chatApprovalEnabled(context) ? cancelPost(context, rascunho) : chatDisabled();
         return confirm({
           context,
           props,

@@ -14,6 +14,7 @@ export type DraftInput = {
   midia?: MediaInput[];
   titulo_documento?: string;
   agendar_para?: string;
+  pagina?: string;
 };
 
 async function resolveMention(api: ZernioPublishing, accountId: string, token: string, url: string) {
@@ -82,6 +83,13 @@ async function attachments(context: Context, api: ZernioPublishing, input: Draft
   return { media, documentTitle: documentTitle(media, input.titulo_documento) };
 }
 
+/** Sem `pagina`, o post sai no perfil pessoal. */
+async function destination(api: ZernioPublishing, account: { id: string; name: string }, pagina?: string) {
+  if (!pagina) return { accountName: account.name };
+  const page = await api.linkedInPage(account.id, pagina);
+  return { accountName: `Page ${page.name} (por ${account.name})`, organizationUrn: page.urn };
+}
+
 async function buildDraft(context: Context, input: DraftInput): Promise<{ draft: Draft; api: ZernioPublishing }> {
   const now = Date.now();
   const scheduledFor = input.agendar_para ? parseSchedule(input.agendar_para, now) : undefined;
@@ -94,7 +102,7 @@ async function buildDraft(context: Context, input: DraftInput): Promise<{ draft:
     ...(await attachments(context, api, input)),
     scheduledFor,
     accountId: account.id,
-    accountName: account.name,
+    ...(await destination(api, account, input.pagina)),
     idempotencyKey: crypto.randomUUID(),
     status: "pendente",
     validated: false,

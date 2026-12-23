@@ -15,6 +15,8 @@ export function writeConfig(local) {
   if (local.accountId) config.account_id = local.accountId;
   for (const env of [config, config.env.production])
     env.vars.ALLOWED_ZERNIO_USER_ID = local.allowedZernioUserId ?? "";
+  // aprovação escrita no chat: só com "aprovacaoNoChat": true no arquivo local
+  if (local.aprovacaoNoChat === true) config.env.production.vars.APROVACAO_NO_CHAT = "sim";
   if (local.kvNamespaceId) config.env.production.kv_namespaces[0].id = local.kvNamespaceId;
   writeFileSync(GENERATED, `${JSON.stringify(config, null, 2)}\n`);
 }

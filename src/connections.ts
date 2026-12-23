@@ -18,6 +18,7 @@ import {
 } from "./zernio/oauth";
 
 export const READS_PER_HOUR = 100;
+type ChatApproval = { codigo: string; hash: string; expiresAt: number };
 const MAX_POSTS = 500;
 const APPROVAL_TTL_MS = 10 * 60_000;
 /** Uma mudança "em andamento" há mais que isto foi interrompida. */
@@ -310,6 +311,18 @@ export class Connections extends DurableObject<Env> {
     const now = Date.now();
     if (current?.status !== "agendado" || now - (current.changingAt ?? 0) < STALE_CHANGE_MS) return null;
     return this.updateDraft(id, { changingAt: now });
+  }
+
+  async saveChatApproval(draftId: string, approval: ChatApproval): Promise<void> {
+    await this.ctx.storage.put(`chat:${draftId}`, approval);
+  }
+
+  /** Uso único: só apaga e devolve `true` com o código, o conteúdo e o prazo certos. */
+  async takeChatApproval(draftId: string, codigo: string, hash: string): Promise<boolean> {
+    const key = `chat:${draftId}`;
+    const saved = await this.ctx.storage.get<ChatApproval>(key);
+    if (saved?.codigo !== codigo || saved.hash !== hash || saved.expiresAt <= Date.now()) return false;
+    return this.ctx.storage.delete(key);
   }
 
   /** Uso único da aprovação do formulário: retorna false se já foi consumida. */

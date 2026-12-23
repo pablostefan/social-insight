@@ -91,7 +91,8 @@ async function finish(context: Context, draft: Draft, leg: PostLeg) {
   const postUrl = leg.platformPostUrl ?? undefined;
   const postUrn = parsePostUrn(leg.platformPostId ?? "") ?? parsePostUrn(postUrl ?? "") ?? undefined;
   const next = await context.connections.updateDraft(draft.id, { status: "publicado", postUrn, postUrl });
-  if (postUrn) {
+  // as métricas são do perfil pessoal: post de Page não entra na lista
+  if (postUrn && !draft.organizationUrn) {
     // falha ao memorizar (ex.: limite de posts) não muda o fato de já ter publicado
     await context.connections
       .savePost({ urn: postUrn, text: draft.preview, origin: "zernio" })

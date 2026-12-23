@@ -8,6 +8,8 @@ export interface Env {
   /** Só durante uma troca de chave: a chave antiga, para abrir o que ainda não foi recifrado. */
   TOKEN_KEY_PREVIOUS?: string;
   SESSION_SECRET: string;
+  /** "sim" liga a aprovação escrita no chat (src/tools/chat-approval.ts). */
+  APROVACAO_NO_CHAT?: string;
   OAUTH_KV: KVNamespace;
   /** Limite por IP nas rotas de login. */
   LOGIN_LIMIT: RateLimit;

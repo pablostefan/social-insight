@@ -9,6 +9,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Props } from "../env";
+import { confirmInChat } from "./chat-approval";
 import { type Context, fail, ok } from "./shared";
 
 export type ElicitationState = { id: string; userId: string; hash: string; draftId?: string };
@@ -62,11 +63,14 @@ type Approval = {
   choice: ReturnType<typeof choice>;
   message: () => string;
   run: () => Promise<CallToolResult>;
+  /** Presente: a aprovação vem escrita no chat, sem formulário. */
+  chat?: string;
 };
 
 /** Primeira chamada: mostra o formulário. Segunda: confere a resposta, usa a aprovação uma vez e age. */
 export async function confirm(approval: Approval): Promise<CallToolResult | InputRequiredResult> {
   const { context, props, opts, draftId, hash } = approval;
+  if (approval.chat !== undefined) return confirmInChat({ ...approval, answer: approval.chat });
   const ctx = approval.ctx as ToolReq;
   const view = inputResponse(ctx.mcpReq.inputResponses, "aprovacao");
   if (view.kind === "missing") {
