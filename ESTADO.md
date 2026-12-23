@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 2026-12-23. `npm run check`: 72 testes passando.
+Atualizado em 2026-12-23. `npm run check`: 117 testes passando.
 
 ## Feito
 
@@ -104,11 +104,16 @@ Conferido sem login: `/mcp` responde 401 e `/conexoes` pede ao Zernio só leitur
 
 ## Novos recursos, etapas 1 a 8 (2026-12-23 — Claude Code)
 
-`docs/novos-recursos.md`: 6 ferramentas novas (23 no total; `link_de_envio` é só reserva), enquete, repost e conferência de arquivo. Só com Zernio simulado; **sem commit, push ou deploy**. Comentários ficaram para depois.
+`docs/novos-recursos.md`: 6 ferramentas novas (23 no total; `link_de_envio` é só reserva), enquete, repost e conferência de arquivo. Só com Zernio simulado.
 
 ## Mídia: capa, Word/PowerPoint e limites (2026-12-23)
 
-Só local, depois das etapas 1 a 8. Depois vieram público e países (Page), vários destinos e comentários (permissão opcional): 25 ferramentas. Cópia do estado anterior: `_to_delete/2026-12-23/etapas-1-8.tar.gz`.
+Depois das etapas 1 a 8. Depois vieram público e países (Page), vários destinos e comentários (permissão opcional): 25 ferramentas. Cópia do estado anterior: `_to_delete/2026-12-23/etapas-1-8.tar.gz`.
+
+## Deploy dos recursos novos (2026-12-23)
+
+**No ar**, commit local `afb4b33`, sem push. Versão `af9a2474-6886-4aed-80f3-d5c2d3b4efb6`; a anterior é `f75a9c0c-275b-4647-8dcf-c8d6eb51ae07`.
+Post de teste na Page publicado pela aprovação no chat. Nada dos recursos novos foi testado no Zernio real.
 
 ## Próximo passo
 
