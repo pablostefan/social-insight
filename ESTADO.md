@@ -89,10 +89,10 @@ Conferido sem login: `/mcp` responde 401 e `/conexoes` pede ao Zernio só leitur
 
 ## Agendamento, arquivos, plugin e visual (2026-12-23 — Claude Code)
 
-- Páginas do servidor com visual próprio e acentos (commit separado, ainda não publicado).
+- Páginas do servidor com visual próprio e acentos: **no ar** desde 2026-12-23 (commit `dc7c131`; agendamento e arquivos não).
 - Ferramentas novas: `enviar_midia`, `listar_agendados`, `alterar_agendamento`, `cancelar_agendamento`; `preparar_post` aceita arquivos e horário (17 ferramentas).
 - Plugin montado por `npm run plugin`, com as skills `revisao-semanal` e `escrever-post`.
-- `npm run check`: 94 testes. Só com Zernio simulado; sem deploy e sem push.
+- `npm run check`: 94 testes. Só com Zernio simulado; sem push.
 
 ## Próximo passo
 
