@@ -13,7 +13,7 @@
 4. Link externo: sugira pôr no `primeiro_comentario`. Segundo a documentação do Zernio, o LinkedIn reduz o alcance de post com link no texto.
 5. Segundo a mesma documentação, um post novo com o texto de outro já publicado é recusado. Isso não vale para envio que falhou ou ficou sem resposta: aí siga [publicar](publicar.md) e não prepare outro.
 
-Marcação: `@[link do perfil ou da empresa no LinkedIn]`. Nunca adivinhe o link nem o nome. Se o servidor recusar, deixe o nome como texto comum.
+Marcação (post, comentário, resposta e resposta automática): `@[link do perfil ou da empresa no LinkedIn]`. Nunca adivinhe o link nem o nome. Se o servidor recusar, deixe o nome como texto comum.
 
 ## Ficha
 

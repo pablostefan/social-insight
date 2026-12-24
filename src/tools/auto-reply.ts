@@ -3,11 +3,13 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { AUTOMATION_PREFIX } from "../auth/auto-replies";
 import { approvalHash, formatApprovalMessage, validateComment } from "../domain/drafts";
+import { readableMentions } from "../domain/mentions";
 import { quoted } from "../domain/text";
 import type { Props } from "../env";
 import { ZernioError } from "../zernio/api";
 import type { Automation, AutoReply, ZernioEngagement } from "../zernio/engagement";
 import { choice, confirm, type PublishingOptions } from "./approval";
+import { markedComment } from "./draft-prepare";
 import { CHAT_FIELD } from "./publishing";
 import { assertCan, type Context, guard, limited, ok, resolvePost, zernioPublishing } from "./shared";
 
@@ -75,17 +77,26 @@ async function assertRoom(zernio: ZernioEngagement, except?: string) {
     throw new RangeError(`Já há ${MAX_ACTIVE} respostas automáticas ligadas. Pause uma antes.`);
 }
 
-function checked(text: string) {
-  const clean = validateComment(text);
-  if (/@\[|urn:li:/i.test(clean)) throw new RangeError("Resposta automática não marca pessoas nem empresas.");
-  return clean;
-}
+type Written = { content: string; preview: string; warnings: string[] };
 
-async function approvalFor(account: { id: string; name: string }, action: string, reply: AutoReply) {
+const written = (zernio: ZernioEngagement, accountId: string, text: string) =>
+  markedComment(zernio, accountId, validateComment(text));
+
+/** O texto já gravado volta como está: a marcação nele foi resolvida quando entrou. */
+const kept = (text: string): Written => ({ content: text, preview: readableMentions(text), warnings: [] });
+
+type Account = { id: string; name: string };
+
+async function approvalFor(account: Account, action: string, reply: AutoReply, shown: Written) {
   const words = reply.keywords.map((w) => quoted(w, 50)).join(", ");
   const full = `${action} no post ${reply.post}, quando o comentário tiver: ${words}`;
   const message = () =>
-    formatApprovalMessage({ action: full, account: account.name, text: reply.text, warnings: [WARNING] });
+    formatApprovalMessage({
+      action: full,
+      account: account.name,
+      text: shown.preview,
+      warnings: [WARNING, ...shown.warnings],
+    });
   const hash = await approvalHash(account.id, reply.text, "", [action, reply.post, reply.keywords]);
   return { message, hash };
 }
@@ -97,15 +108,16 @@ async function createProposal(context: Context, { post, palavras, resposta, pagi
   const { urn } = await resolvePost(post, await context.connections.listPosts());
   const account = pagina ? await zernio.pageAccount(pagina) : await zernio.linkedInAccount();
   if (!account.profileId) throw new ZernioError("O Zernio não informou o perfil desta conta.");
-  const text = checked(resposta);
-  const reply = { accountId: account.id, profileId: account.profileId, post: urn, keywords: palavras, text };
+  const text = await written(zernio, account.id, resposta);
+  const target = { accountId: account.id, profileId: account.profileId, post: urn };
+  const reply = { ...target, keywords: palavras, text: text.content };
   await assertRoom(zernio);
   const run = () =>
     limited(context, "resposta_automatica", async () => {
       await zernio.createAutomation(`${AUTOMATION_PREFIX}${urn.split(":").at(-1)}`, reply);
       return ok({ situacao: "resposta automática ligada", post: urn });
     });
-  return { draftId: `auto:${urn}`, ...(await approvalFor(account, "LIGAR resposta automática", reply)), run };
+  return { draftId: `auto:${urn}`, ...(await approvalFor(account, "LIGAR resposta automática", reply, text)), run };
 }
 
 type Change = { id: string; palavras?: string[]; resposta?: string };
@@ -118,12 +130,13 @@ async function changeProposal(context: Context, { id, palavras, resposta }: Chan
   const { account } = current;
   if (!account.profileId) throw new ZernioError("O Zernio não informou o perfil desta conta.");
   const before = stored(current);
+  const text = resposta === undefined ? kept(before.text) : await written(zernio, account.id, resposta);
   const reply = {
     accountId: account.id,
     profileId: account.profileId,
     post: current.trigger.platformPostId as string,
     keywords: palavras ?? before.keywords,
-    text: checked(resposta ?? before.text),
+    text: text.content,
   };
   await assertRoom(zernio, id);
   const edits = palavras !== undefined || resposta !== undefined;
@@ -133,7 +146,7 @@ async function changeProposal(context: Context, { id, palavras, resposta }: Chan
       await zernio.setAutomation(id, "activate");
       return ok({ id, situacao: "resposta automática ligada" });
     });
-  const approval = await approvalFor(account, edits ? "ALTERAR e ligar resposta automática" : "RELIGAR", reply);
+  const approval = await approvalFor(account, edits ? "ALTERAR e ligar resposta automática" : "RELIGAR", reply, text);
   return { draftId: `auto:${id}`, ...approval, run };
 }
 
@@ -144,6 +157,7 @@ function registerCreate(server: McpServer, { context, props, opts }: Deps) {
       title: "Criar resposta automática",
       description:
         "Responde sozinha, num post, a comentários com as palavras-chave. Pede aprovação para ligar. " +
+        "Para marcar, escreva @[link do perfil ou da empresa no LinkedIn] na resposta. " +
         "Só a pedido do dono.",
       inputSchema: z.object({
         post: z.string().min(1).max(2000),
@@ -220,7 +234,7 @@ async function removeProposal(context: Context, id: string) {
   const current = view(found);
   const action = `APAGAR a resposta automática do post ${current.post ?? "(qualquer)"}`;
   const account = found.account.name;
-  const text = current.resposta || "(sem texto)";
+  const text = readableMentions(current.resposta) || "(sem texto)";
   const message = () => formatApprovalMessage({ action, account, text, warnings: [] });
   const run = async () => {
     await zernio.deleteAutomation(id);

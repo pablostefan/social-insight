@@ -74,7 +74,7 @@ Confirmado no Zernio real: editar o texto e apagar (post em Page). Logo depois d
 
 - `publico` e `paises_visiveis` só em Page. Os mínimos do LinkedIn (300) não dá para medir antes: vão como aviso. Ids de setor, função etc. são informados à mão (a busca exige permissão de anúncios).
 - `destinos` (até 5) publica o mesmo post no perfil e/ou em Pages. Conta como **uma** publicação no limite diário. Não entra na lista de métricas, e editar ou apagar essas cópias é direto no LinkedIn.
-- Comentários: **Comentários e mensagens: Ler e responder** em `/conexoes` (acrescenta `messaging:read messaging:write`). Quem não ativa continua como antes. Comentários não são guardados. Em perfil pessoal, só funcionam em posts publicados pelo Zernio. Não dá para marcar em comentário. Se o Zernio falhar na resposta, repetir o mesmo texto em até 23 h usa a mesma chave.
+- Comentários: **Comentários e mensagens: Ler e responder** em `/conexoes` (acrescenta `messaging:read messaging:write`). Quem não ativa continua como antes. Comentários não são guardados. Em perfil pessoal, só funcionam em posts publicados pelo Zernio. Para marcar num comentário ou resposta, escreva `@[link do perfil ou da empresa]`: a prévia mostra o nome, e nome deduzido é recusado. A documentação do Zernio diz que, se o LinkedIn recusar uma marcação numa resposta, ela sai como texto comum (não testado). A resposta automática marca do mesmo jeito. Páginas `/school/` e `/showcase/` são aceitas com aviso (a documentação não as cita). Se o Zernio falhar na resposta, repetir o mesmo texto em até 23 h usa a mesma chave.
 
 Não confirmado no Zernio real: nada desta seção, inclusive se o plano da conta libera comentários e se o mesmo texto em vários destinos passa pela checagem de duplicado.
 

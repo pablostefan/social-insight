@@ -8,7 +8,7 @@ import { toZone } from "../src/domain/timing";
 import type { Env } from "../src/env";
 import { connect, enableComments, enableWrite, type Result, textOf } from "./client";
 import { JPEG, MP4 } from "./fake-files";
-import { publishing, URN } from "./fake-zernio-publish";
+import { COMPANY_MENTION, publishing, URN } from "./fake-zernio-publish";
 import { call, form, PABLO, stubOf, webLogin } from "./harness";
 
 const vars = env as unknown as Env;
@@ -249,6 +249,8 @@ describe("Page: público e vários destinos", () => {
 });
 
 describe("achados da auditoria", () => {
+  const COMPANY = "https://www.linkedin.com/company/marca%C2%AE/";
+
   it("mostra o motivo que o Zernio dá quando o LinkedIn recusa", async () => {
     const { approve, prepare, run } = await chat();
     const id = await prepare({ texto: "Falha" });
@@ -272,7 +274,7 @@ describe("achados da auditoria", () => {
     expect(textOf(await run("preparar_post", { texto: "Oi" }))).toContain("destino padrão");
   });
 
-  it("repete um comentário incerto com a mesma chave e recusa marcação", async () => {
+  it("repete um comentário incerto com a mesma chave e recusa marcação à mão", async () => {
     await enableComments();
     const { approve, run } = await chat();
     const args = { post: URN, texto: "Obrigado" };
@@ -285,6 +287,28 @@ describe("achados da auditoria", () => {
     expect(new Set(publishing.commentKeys).size).toBe(2);
     const marked = await run("comentar", { post: URN, texto: "@[Ana](urn:li:person:1)", aprovacao_no_chat: "pedir" });
     expect(textOf(marked)).toContain("marcar");
+  });
+
+  it("marca por link num comentário e numa resposta, mostrando o nome na prévia", async () => {
+    await enableComments();
+    const { approve } = await chat();
+    const { asked } = await approve("comentar", { post: URN, texto: `Valeu @[${COMPANY}]` });
+    expect(previewOf(asked)).toContain("Valeu @Marca®");
+    expect(previewOf(asked)).toContain("ainda não testada");
+    await approve("comentar", { post: URN, texto: `@[${COMPANY}] veja`, responder_a: "c1" });
+    expect(publishing.actions.map((a) => a.body)).toEqual([
+      { accountId: "conta-1", postId: URN, text: `Valeu ${COMPANY_MENTION}` },
+      { text: `${COMPANY_MENTION} veja` },
+    ]);
+  });
+
+  it("não comenta se o nome da marcação não veio do LinkedIn", async () => {
+    await enableComments();
+    const { run } = await chat();
+    publishing.lookupWarning = "nome deduzido do link";
+    const asked = await run("comentar", { post: URN, texto: `@[${COMPANY}]`, aprovacao_no_chat: "pedir" });
+    expect(textOf(asked)).toContain("deduzido");
+    expect(publishing.actions).toHaveLength(0);
   });
 
   it("limita edições e exclusões por dia", async () => {

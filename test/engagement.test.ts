@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
 import { connect, enableComments, enableWrite, type Result, textOf } from "./client";
-import { publishing, URN } from "./fake-zernio-publish";
+import { COMPANY_MENTION, publishing, URN } from "./fake-zernio-publish";
 import { PABLO, stubOf } from "./harness";
 
 const vars = env as unknown as Env;
@@ -95,6 +95,28 @@ describe("resposta automática", () => {
     expect(JSON.stringify(publishing.automations[0]?.graph)).toContain(JSON.stringify(text));
     Object.assign(publishing.automations[0] as object, { orTriggers: [{ type: "dm.keyword" }] });
     expect(textOf(await run("alterar_resposta_automatica", { id: "auto-1" }))).toContain("não foi criada aqui");
+  });
+
+  it("marca por link, mostra o nome na prévia e mantém a marcação ao religar", async () => {
+    const { approve, run } = await chat();
+    const resposta = "Veja @[https://www.linkedin.com/company/marca/]";
+    const { asked } = await approve("criar_resposta_automatica", { ...args, resposta });
+    expect(data<{ previa: string }>(asked).previa).toContain("Veja @Marca®");
+    const sent = JSON.stringify(`Veja ${COMPANY_MENTION}`);
+    expect(JSON.stringify(publishing.automations[0]?.graph)).toContain(sent);
+    await run("pausar_resposta_automatica", { id: "auto-1" });
+    const again = await approve("alterar_resposta_automatica", { id: "auto-1" });
+    expect(data<{ previa: string }>(again.asked).previa).toContain("Veja @Marca®");
+    expect(JSON.stringify(publishing.automations[0]?.graph)).toContain(sent);
+  });
+
+  it("marca página de escola ou vitrine, avisando que não foi testada", async () => {
+    const { approve } = await chat();
+    for (const kind of ["school", "showcase"]) {
+      const texto = `Oi @[https://www.linkedin.com/${kind}/marca/]`;
+      const { asked } = await approve("comentar", { post: URN, texto });
+      expect(data<{ previa: string }>(asked).previa).toContain("escola ou vitrine");
+    }
   });
 
   it("não passa de três ligadas", async () => {

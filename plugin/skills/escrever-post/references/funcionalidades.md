@@ -42,7 +42,7 @@ Cada nível acima de Base soma ao anterior. "Com." não depende de "Pub.".
 | `acompanhar_teste` | próximo post do teste e, no fim, o resultado | Base | não | Simulado |
 | `encerrar_teste` | encerra com a decisão da pessoa | nenhuma | não, mas só a pedido dela | Simulado |
 | `remover_post` | tira da lista salva (não mexe no LinkedIn) | Base | não | Real |
-| `desempenho_post` | números de um post desde a publicação | Base | não | Simulado; no real, os posts da conta testada voltaram "não encontrado" |
+| `desempenho_post` | números de um post desde a publicação | Base | não | Real: post do perfil feito fora do Zernio, pelo URN `share`, sem importar; números iguais aos da página |
 | `comparar_posts` | vários posts lado a lado | Base | não | Simulado; no real, os posts da conta testada voltaram "não encontrado" |
 | `quando_postar` | desempenho por dia e hora e vida útil do post | Base | não | Simulado |
 | `preferencias` | fuso, idioma e tom | nenhuma | não | Local |
@@ -93,11 +93,11 @@ Em post de Page, informe `pagina` para agir como a Page. Em perfil pessoal, come
 | Ferramenta | O que faz | Permissão | Aprovação | Provado |
 | --- | --- | --- | --- | --- |
 | `listar_comentarios` | lê os comentários de um post | Com. Ler | não | Simulado |
-| `comentar` | comenta ou responde; `mencionar_autor` marca quem comentou | Com. Escrever | sim | Simulado |
+| `comentar` | comenta ou responde; `@[link]` marca pessoa ou empresa; `mencionar_autor` marca quem comentou | Com. Escrever | sim | Simulado |
 | `curtir` | reage ou retira a reação | Com. Escrever | sim | Simulado |
 | `apagar_comentario` | apaga, sem volta | Com. Escrever | sim | Simulado |
 | `listar_respostas_automaticas` | mostra as respostas e se estão ligadas | Com. Ler | não | Simulado |
-| `criar_resposta_automatica` | comenta sozinha, num post, por palavra-chave | Com. Escrever | sim | Simulado |
+| `criar_resposta_automatica` | comenta sozinha, num post, por palavra-chave; `@[link]` marca na resposta | Com. Escrever | sim | Simulado |
 | `alterar_resposta_automatica` | muda palavras ou texto, ou religa | Com. Escrever | sim | Simulado |
 | `pausar_resposta_automatica` | desliga na hora | Com. Escrever | não | Simulado |
 | `apagar_resposta_automatica` | apaga | Com. Escrever | sim | Simulado |

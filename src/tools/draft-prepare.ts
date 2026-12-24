@@ -2,7 +2,13 @@
 import { AUDIENCE_WARNING, type AudienceInput, buildAudience, countryCodes, GEO_WARNING } from "../domain/audience";
 import { DRAFT_TTL_MS, type Draft, formatApprovalMessage, validateComment, validateDraftText } from "../domain/drafts";
 import { MAX_DOCUMENT_TITLE, type Media } from "../domain/media";
-import { applyMentions, findMentions, type ResolvedMention, reservedCharacters } from "../domain/mentions";
+import {
+  applyMentions,
+  findMentions,
+  marksSchoolOrShowcase,
+  type ResolvedMention,
+  reservedCharacters,
+} from "../domain/mentions";
 import { buildPoll, checkOptions, checkReshare, type PollInput, type PostOptions } from "../domain/options";
 import { parseSchedule } from "../domain/schedule";
 import { mergeTraits, type TraitsInput } from "../domain/traits";
@@ -42,10 +48,28 @@ async function resolveAll(api: ZernioPublishing, accountId: string, texts: strin
   return [...resolved.values()];
 }
 
+const UNTESTED_PAGE = "Marcação de página de escola ou vitrine ainda não testada: pode ser recusada.";
+const UNTESTED_MENTION =
+  "Marcação em comentário ou resposta ainda não testada no LinkedIn: pode sair como texto. Confira depois de publicar.";
+
+/** Comentário com marcações: `content` vai para o Zernio, `preview` é o que a pessoa lê. */
+export async function markedComment(api: ZernioPublishing, accountId: string, text: string) {
+  const mentions = await resolveAll(api, accountId, [text]);
+  const marked = applyMentions(text, mentions);
+  // o limite vale para o que se lê, com o nome no lugar do link
+  validateComment(marked.preview);
+  const warnings = warningsFor([text]);
+  if (mentions.length) warnings.push(UNTESTED_MENTION);
+  return { ...marked, warnings };
+}
+
 function warningsFor(texts: string[]): string[] {
-  const reserved = reservedCharacters(texts.join("\n"));
-  if (!reserved.length) return [];
-  return [`Caracteres ainda não testados no LinkedIn (podem sair errados): ${reserved.join(" ")}`];
+  const joined = texts.join("\n");
+  const reserved = reservedCharacters(joined);
+  const warnings = marksSchoolOrShowcase(joined) ? [UNTESTED_PAGE] : [];
+  if (reserved.length)
+    warnings.push(`Caracteres ainda não testados no LinkedIn (podem sair errados): ${reserved.join(" ")}`);
+  return warnings;
 }
 
 /** Lança `ZernioError` se o Zernio apontar erro; devolve os avisos dele. */

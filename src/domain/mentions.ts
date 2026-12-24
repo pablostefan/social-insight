@@ -34,8 +34,10 @@ export function validateMentionUrl(rawUrl: string): string {
 function profileUrl(raw: string): string {
   const url = validateMentionUrl(raw);
   const { hostname, pathname } = new URL(url);
-  if (!LINKEDIN_HOSTS.has(hostname) || !/^\/(in|company)\/[^/]+/.test(pathname))
-    throw new RangeError("Só dá para marcar links de perfil (/in/) ou de empresa (/company/) do LinkedIn.");
+  if (!LINKEDIN_HOSTS.has(hostname) || !/^\/(in|company|school|showcase)\/[^/]+/.test(pathname))
+    throw new RangeError(
+      "Só dá para marcar links de perfil (/in/) ou de página (/company/, /school/, /showcase/) do LinkedIn.",
+    );
   return url;
 }
 
@@ -56,6 +58,14 @@ export function applyMentions(text: string, mentions: ResolvedMention[]) {
   }
   return { content, preview };
 }
+
+/** Páginas cuja marcação por link a documentação do Zernio não cita. */
+export const marksSchoolOrShowcase = (text: string): boolean =>
+  findMentions(text).some(({ url }) => /^\/(school|showcase)\//.test(new URL(url).pathname));
+
+/** Troca a marcação já resolvida (`@[Nome](urn:li:...)`) pelo que a pessoa lê. */
+export const readableMentions = (text: string): string =>
+  text.replace(/@\[([^\]]*)\]\(urn:li:[^)\s]*\)/g, (_all, name: string) => `@${name.replaceAll("|", "¦")}`);
 
 export function reservedCharacters(text: string): string[] {
   return [...new Set(text.replace(LINK_MENTION, "").match(RESERVED) ?? [])];

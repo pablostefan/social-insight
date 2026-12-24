@@ -9,6 +9,7 @@ import { ZernioError } from "../zernio/api";
 import type { Comment, NewComment } from "../zernio/published";
 import { ZernioRejected } from "../zernio/publishing";
 import { choice, confirm, type PublishingOptions } from "./approval";
+import { markedComment } from "./draft-prepare";
 import { CHAT_FIELD } from "./publishing";
 import { assertCan, type Context, guard, limited, ok, resolvePost, zernioPublishing } from "./shared";
 
@@ -105,16 +106,14 @@ async function proposal(context: Context, input: Input) {
   if (mention && !replyTo) throw new RangeError("Só dá para mencionar o autor numa resposta.");
   const opened = await openPost(context, post, input.pagina, "escrever");
   const text = validateComment(texto);
-  // o formato de marcação do Zernio vale para o texto do post; em comentário não foi confirmado
-  if (/@\[|urn:li:/i.test(text))
-    throw new RangeError("Não dá para marcar em comentário: escreva só o nome, sem @[ ] nem urn.");
   const target = replyTo ? await findComment(opened, replyTo) : undefined;
   const who = quoted(target?.from?.name ?? "alguém", 80);
   const where = target
     ? `RESPONDER ao comentário de ${who} ("${quoted(target.message, 300)}") no post ${opened.urn}${mention ? ", mencionando o autor" : ""}`
     : `COMENTAR no post ${opened.urn}`;
-  const message = () => formatApprovalMessage({ action: where, account: opened.account.name, text, warnings: [] });
-  const hash = await approvalHash(opened.account.id, text, "", [
+  const { content, preview, warnings } = await markedComment(opened.api, opened.account.id, text);
+  const message = () => formatApprovalMessage({ action: where, account: opened.account.name, text: preview, warnings });
+  const hash = await approvalHash(opened.account.id, content, "", [
     "comentar",
     opened.urn,
     replyTo ?? null,
@@ -123,7 +122,7 @@ async function proposal(context: Context, input: Input) {
   const comment = {
     accountId: opened.account.id,
     postId: opened.urn,
-    text,
+    text: content,
     commentId: replyTo,
     mentionAuthor: mention,
   };
@@ -140,7 +139,9 @@ function registerComentar(server: McpServer, context: Context, props: Props, opt
     "comentar",
     {
       title: "Comentar ou responder",
-      description: "Publica um comentário, ou uma resposta, depois da aprovação do texto exato. Um por vez.",
+      description:
+        "Publica um comentário, ou uma resposta, depois da aprovação do texto exato. Um por vez. " +
+        "Para marcar, escreva @[link do perfil ou da empresa no LinkedIn].",
       inputSchema: z.object({
         post: POST,
         pagina: ON_PAGE,
