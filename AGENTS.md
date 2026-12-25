@@ -22,6 +22,11 @@ Este é o arquivo único de regras para Claude Code, Codex e Antigravity.
 - Número ausente fica `null`, nunca zero.
 - Marcar pessoas ou empresas: siga `docs/mencoes.md` (decodificar o link uma vez, nome exatamente como o LinkedIn devolve, recusar nome deduzido).
 
+## Régua de qualidade
+
+- Pronto: `npm run check` passa e há teste do comportamento novo ou da correção, que falharia sem ela.
+- Erro grave: publicar, responder ou apagar sem o "sim" do dono; guardar métricas; vazar token ou dado pessoal (repositório público); renomear ferramenta.
+
 ## Código
 
 - `src/domain/`: regras puras, sem rede nem MCP.
