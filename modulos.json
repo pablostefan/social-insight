@@ -1,0 +1,72 @@
+{
+  "modulos": {
+    "entrada": {
+      "pasta": "src/index.ts",
+      "esconde": "como o Worker liga login, conexões e ferramentas",
+      "pode_usar": ["auth", "connections", "env", "tools"]
+    },
+    "tools": {
+      "pasta": "src/tools",
+      "esconde": "formato das ferramentas MCP e aprovação de cada escrita",
+      "pode_usar": ["auth", "connections", "domain", "env", "linkedin", "media", "zernio"]
+    },
+    "auth": {
+      "pasta": "src/auth",
+      "esconde": "login, cifra e telas do nosso servidor",
+      "pode_usar": ["connections", "domain", "env", "zernio"]
+    },
+    "connections": {
+      "pasta": "src/connections.ts",
+      "esconde": "onde e como os dados de cada pessoa ficam guardados",
+      "pode_usar": ["domain", "env", "zernio"]
+    },
+    "zernio": {
+      "pasta": "src/zernio",
+      "esconde": "API do Zernio: endereços, formatos e limites",
+      "pode_usar": ["domain"]
+    },
+    "media": {
+      "pasta": "src/media",
+      "esconde": "transferência de imagem e vídeo",
+      "pode_usar": ["domain"]
+    },
+    "linkedin": {
+      "pasta": "src/linkedin",
+      "esconde": "leitura do link curto lnkd.in",
+      "pode_usar": []
+    },
+    "domain": {
+      "pasta": "src/domain",
+      "esconde": "regras puras, sem rede nem MCP",
+      "pode_usar": []
+    },
+    "env": {
+      "pasta": "src/env.ts",
+      "esconde": "variáveis e ligações do Worker",
+      "pode_usar": []
+    },
+    "scripts": {
+      "pasta": "scripts",
+      "esconde": "comandos locais de desenvolvimento e publicação",
+      "pode_usar": []
+    }
+  },
+  "excecoes": [
+    {
+      "de": "src/env.ts",
+      "para": "src/connections.ts",
+      "motivo": "Só tipo: o Env declara a classe do Durable Object."
+    },
+    {
+      "de": "src/connections.ts",
+      "para": "src/auth/crypto.ts",
+      "motivo": "Antigo: a cifra dos dados guardados mora em auth."
+    },
+    {
+      "de": "src/connections.ts",
+      "para": "src/auth/zernio.ts",
+      "motivo": "Antigo: o cliente do Zernio com as chaves mora em auth."
+    }
+  ],
+  "ignorar": ["vitest.config.ts"]
+}
