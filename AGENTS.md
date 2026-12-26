@@ -31,6 +31,10 @@ Este é o arquivo único de regras para Claude Code, Codex e Antigravity.
 
 - `src/domain/`: regras puras, sem rede nem MCP.
 - `src/zernio/`: login, leituras e a escrita da publicação (`publishing.ts`). `src/tools/`: ferramentas MCP. `src/auth/`: login no nosso servidor. `src/linkedin/`: só o link curto.
+- Todo plano ou especificação diz, antes do código, quais módulos muda, que decisão cada módulo novo esconde e que dependência nova cria.
+- Antes de criar módulo ou funcionalidade, diga em uma linha que decisão ele esconde dos outros. Organize por funcionalidade: o que muda junto fica junto.
+- Um módulo usa outro só pela entrada pública, sem ciclo. Entre partes distantes (pacote, serviço, sistema externo), use contrato. Não abstraia o que quase nunca muda.
+- Se o projeto tem `modulos.json`, siga-o. Dependência nova entre módulos exige mudar o mapa com o motivo; me mostre antes de terminar.
 - Nomes das ferramentas são um contrato: não renomear.
 - Teste antes do código, com o Zernio simulado. Rode `npm run check` antes de dizer que terminou.
 - Dependências com versão exata e `package-lock.json`.
