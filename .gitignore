@@ -40,4 +40,5 @@ docs/ci.yml
 experimentos/
 
 # configuração local dos assistentes
-.claude/
+.claude/*
+!.claude/agents/
