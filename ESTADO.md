@@ -1,12 +1,12 @@
 # Estado do projeto
 
-Atualizado em 2026-12-24. `npm run check`: 224 testes passando. Etapa por etapa, até aqui: `docs/historico/etapas-ate-2026-12-23.md`.
+Atualizado em 2026-12-31. `npm run check`: 227 testes passando. Etapa por etapa, até aqui: `docs/historico/etapas-ate-2026-12-23.md`.
 
 ## Hoje
 
 - Plugin 0.6.1: 49 ferramentas e quatro skills (`escrever-post`, `meu-perfil`, `pauta`, `revisao-semanal`).
-- No ar na Cloudflare, versão `03725b44-8b5f-4b5a-9589-4e6ebc845010`. Voltar:
-  `npx wrangler rollback db15f5d9-d2f4-44d7-9719-0c1bef5546cd --config wrangler.local.jsonc --env production`.
+- No ar na Cloudflare, versão `3cf2bf83-ae58-4c72-a430-c198d57cbfbe`. Voltar:
+  `npx wrangler rollback 03725b44-8b5f-4b5a-9589-4e6ebc845010 --config wrangler.local.jsonc --env production`.
 - Código no `main` do GitHub desde 2026-12-23.
 - O dono pretende mexer pouco aqui daqui em diante e usar o plugin a partir de outra pasta.
 
@@ -20,6 +20,8 @@ A tabela "Provado", em `plugin/skills/escrever-post/references/funcionalidades.m
 
 ## Falta
 
+- `cancelar_agendamento` com `sem_formulario`: fechar o formulário em menos de 2 s conta como "não apareceu" e pode cancelar sem código (`src/tools/schedule.ts`). Corrigir em separado, com o ok do dono.
+- Tirar o `ws` dos `overrides` do `package.json` quando o `miniflare` trouxer a 8.23.4 ou mais nova.
 - Marcação em comentário, resposta, resposta automática e páginas `/school/` e `/showcase/`: no ar, mas só testada com o Zernio simulado. Um teste real precisa marcar alguém, com o ok do dono.
 - Instalar o plugin nos três programas e entrar com a conta (`plugin/README.md`). Uma conversa inteira no Antigravity nunca foi testada.
 - Registrar uma correção real.
