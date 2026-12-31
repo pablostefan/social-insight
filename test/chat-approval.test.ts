@@ -88,6 +88,42 @@ describe("aprovação pelo chat", () => {
   });
 });
 
+describe("formulário cancelado sozinho, sem pedido pelo chat", () => {
+  const cancelled = async (tool: "publicar_post" | "cancelar_agendamento") => {
+    const { id } = await setup();
+    if (tool === "cancelar_agendamento") {
+      const byChat = await connect(null);
+      const code = codeOf(await byChat.run("publicar_post", { rascunho: id, aprovacao_no_chat: "pedir" }));
+      await byChat.run("publicar_post", { rascunho: id, aprovacao_no_chat: code });
+    }
+    const { run } = await connect({ action: "cancel" });
+    return (await run(tool, { rascunho: id })).structuredContent as { proximoPasso?: string; codigo?: string };
+  };
+
+  it("não publica nem dá código, só ensina o caminho pelo chat", async () => {
+    const out = await cancelled("publicar_post");
+    expect(out).toMatchObject({ publicado: false, acao: "cancel" });
+    expect(out.proximoPasso).toContain('aprovacao_no_chat: "pedir"');
+    expect(out.codigo).toBeUndefined();
+    expect(publishing.attempts).toHaveLength(0);
+  });
+
+  it("no cancelamento de agendamento, ensina sem_formulario e não apaga", async () => {
+    const out = await cancelled("cancelar_agendamento");
+    expect(out.proximoPasso).toContain("sem_formulario");
+    expect(publishing.deleted).toHaveLength(0);
+  });
+
+  it("não ensina quando o chat está desligado ou a pessoa demorou a cancelar", async () => {
+    delete vars.APROVACAO_NO_CHAT;
+    expect((await cancelled("publicar_post")).proximoPasso).toBeUndefined();
+    vars.APROVACAO_NO_CHAT = "sim";
+    vars.APROVACAO_AUTO_CANCELA_MS = "0";
+    expect((await cancelled("publicar_post")).proximoPasso).toBeUndefined();
+    delete vars.APROVACAO_AUTO_CANCELA_MS;
+  });
+});
+
 describe("post na Page", () => {
   it("manda a organização, mostra a Page na prévia e não salva para métricas", async () => {
     const { publish, run, id } = await setup({ pagina: "555", agendar_para: undefined });

@@ -96,7 +96,19 @@ async function showForm({ props, opts, ctx, draftId, hash, choice, message }: Ap
   return askApproval(opts.codec, message(), state, choice.schema);
 }
 
-function refused(action: string, askedByChat: boolean) {
+/** O formulário se cancelou sozinho e ninguém pediu o chat: só diz o caminho, nada é aprovado. */
+const notShown = () =>
+  ok({
+    publicado: false,
+    acao: "cancel",
+    motivo: "o formulário parece não ter aparecido para o dono; nada foi feito",
+    proximoPasso:
+      'Não use o site no lugar. Chame de novo com aprovacao_no_chat: "pedir" e siga o que vier: prévia, botão e ' +
+      "o sim do dono. Em cancelar_agendamento, use sem_formulario: true, só se o dono pediu o cancelamento.",
+  });
+
+function refused(context: Context, action: string, askedByChat: boolean, auto: boolean) {
+  if (auto && !askedByChat && chatApprovalEnabled(context)) return notShown();
   return ok({
     publicado: false,
     acao: action,
@@ -119,9 +131,11 @@ async function confirmByForm(approval: Approval, skip?: () => Promise<CallToolRe
   if (!state || state.userId !== props.userId || state.draftId !== draftId || state.hash !== hash)
     return fail("Aprovação inválida ou não corresponde a este pedido.");
   const action = view.kind === "elicit" ? view.action : view.kind;
-  const auto = skip && action === "cancel" && autoCancelled(context, Date.now() - (state.issuedAt ?? 0));
+  const alone = action === "cancel" && autoCancelled(context, Date.now() - (state.issuedAt ?? 0));
+  const auto = skip && alone;
   const accepted = acceptedContent(ctx.mcpReq.inputResponses, "aprovacao", approval.choice.schema);
-  if (!auto && (action !== "accept" || accepted?.decisao !== approval.choice.yes)) return refused(action, !!skip);
+  if (!auto && (action !== "accept" || accepted?.decisao !== approval.choice.yes))
+    return refused(context, action, !!skip, alone);
   if (!(await context.connections.consumeApproval(state.id)))
     return fail("Aprovação já utilizada. Inicie uma nova confirmação.");
   return auto ? skip() : approvedBy("formulario", await approval.run());
